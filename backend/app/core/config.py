@@ -7,7 +7,9 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parents[3]
 ARTIFACTS_DIR = Path(__file__).resolve().parents[1] / "ml" / "artifacts"
-BATCH_STORAGE_DIR = BASE_DIR / "data" / "batch_jobs"
+IS_VERCEL = bool(os.getenv("VERCEL"))
+BATCH_STORAGE_DIR = Path("/tmp/batch_jobs") if IS_VERCEL else (BASE_DIR / "data" / "batch_jobs")
+DEFAULT_SQLITE_PATH = Path("/tmp/booking_system.db") if IS_VERCEL else (BASE_DIR / "data" / "booking_system.db")
 
 
 class Settings:
@@ -17,7 +19,7 @@ class Settings:
 
     DATABASE_URL: str = os.getenv(
         "DATABASE_URL",
-        f"sqlite:///{(BASE_DIR / 'data' / 'booking_system.db').as_posix()}",
+        f"sqlite:///{DEFAULT_SQLITE_PATH.as_posix()}",
     )
     REDIS_URL: str = os.getenv("REDIS_URL", "redis://localhost:6379/0")
     CELERY_BROKER_URL: str = os.getenv("CELERY_BROKER_URL", REDIS_URL)

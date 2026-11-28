@@ -6,8 +6,18 @@ import type {
   SinglePredictionResponse,
 } from "@/types/prediction";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000";
+function getApiBaseUrl(): string {
+  if (typeof window === "undefined") {
+    // Server-side (SSR / Server Actions): use Vercel service binding if present
+    return (
+      process.env.BACKEND_URL?.replace(/\/$/, "") ||
+      process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
+      "http://localhost:8001"
+    );
+  }
+  // Browser: use relative path "" on Vercel so /api/(.*) rewrite routes to backend
+  return process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ?? "";
+}
 
 async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
@@ -18,7 +28,7 @@ async function handleResponse<T>(res: Response): Promise<T> {
 }
 
 export async function fetchModelMetrics(): Promise<ModelMetricsResponse> {
-  const res = await fetch(`${API_BASE_URL}/api/v1/model/metrics`, {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/model/metrics`, {
     cache: "no-store",
   });
   return handleResponse<ModelMetricsResponse>(res);
@@ -27,7 +37,7 @@ export async function fetchModelMetrics(): Promise<ModelMetricsResponse> {
 export async function predictSingleBooking(
   payload: SinglePredictionRequest
 ): Promise<SinglePredictionResponse> {
-  const res = await fetch(`${API_BASE_URL}/api/v1/predict`, {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/predict`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -43,7 +53,7 @@ export async function submitBatchCsv(
   formData.append("file", file);
   formData.append("threshold", String(threshold));
 
-  const res = await fetch(`${API_BASE_URL}/api/v1/batch-predict`, {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/batch-predict`, {
     method: "POST",
     body: formData,
   });
@@ -53,12 +63,12 @@ export async function submitBatchCsv(
 export async function fetchBatchJobStatus(
   jobId: string
 ): Promise<BatchJobStatusResponse> {
-  const res = await fetch(`${API_BASE_URL}/api/v1/batch-predict/${jobId}`, {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/batch-predict/${jobId}`, {
     cache: "no-store",
   });
   return handleResponse<BatchJobStatusResponse>(res);
 }
 
 export function getBatchDownloadUrl(jobId: string): string {
-  return `${API_BASE_URL}/api/v1/batch-predict/${jobId}/download`;
+  return `${getApiBaseUrl()}/api/v1/batch-predict/${jobId}/download`;
 }
