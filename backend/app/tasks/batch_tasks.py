@@ -70,7 +70,18 @@ def execute_batch_scoring(job_id: str, threshold: float = 0.50) -> dict:
         db.close()
 
 
-@celery_app.task(name="process_batch_scoring")
+def _noop_task(fn):
+    return fn
+
+
+_task_decorator = (
+    celery_app.task(name="process_batch_scoring")
+    if celery_app is not None
+    else _noop_task
+)
+
+
+@_task_decorator
 def process_batch_scoring(job_id: str, threshold: float = 0.50) -> dict:
     """Celery task entrypoint for distributed batch scoring."""
     return execute_batch_scoring(job_id=job_id, threshold=threshold)

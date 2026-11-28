@@ -11,8 +11,6 @@ from typing import Iterable
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin
-from sklearn.utils._tags import ClassifierTags, Tags
-from xgboost import XGBClassifier
 
 # Route tier lookup sets (IATA origin-destination pairs)
 DOMESTIC_ROUTES = {
@@ -240,13 +238,3 @@ class RouteFrequencyEncoder(BaseEstimator, TransformerMixin):
         series = df[self.column].fillna("UNKNOWN").astype(str)
         df[self.output_column] = series.map(self.freq_map_).fillna(self.default_freq_).astype(float)
         return df.drop(columns=[self.column])
-
-
-class TaggedXGBClassifier(XGBClassifier):
-    """XGBClassifier subclass with explicit scikit-learn 1.6+ classifier tags."""
-
-    def __sklearn_tags__(self) -> Tags:
-        tags = super().__sklearn_tags__()
-        tags.estimator_type = "classifier"
-        tags.classifier_tags = ClassifierTags()
-        return tags

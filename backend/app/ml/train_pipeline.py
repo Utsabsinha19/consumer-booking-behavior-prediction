@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 from imblearn.over_sampling import SMOTE
 from imblearn.pipeline import Pipeline as ImbPipeline
+from lightgbm import LGBMClassifier
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
@@ -37,7 +38,6 @@ from sklearn.metrics import (
 from sklearn.model_selection import GridSearchCV, StratifiedKFold, cross_val_score, train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
-from xgboost import XGBClassifier
 
 from backend.app.ml.data_generator import generate_airline_dataset
 from backend.app.ml.features import (
@@ -45,12 +45,11 @@ from backend.app.ml.features import (
     ENGINEERED_NUMERIC_FEATURES,
     BookingFeatureEngineer,
     RouteFrequencyEncoder,
-    TaggedXGBClassifier,
     hash_customer_id,
 )
 
 RANDOM_STATE = 42
-MODEL_VERSION = "v1.0.0-xgb"
+MODEL_VERSION = "v1.0.0-lgbm"
 
 REQUIRED_COLUMNS = {
     "customer_id",
@@ -192,26 +191,25 @@ def train_and_evaluate(
             ("classifier", LogisticRegression(C=1.0, max_iter=500, random_state=RANDOM_STATE)),
         ]
     )
-    lr_cv_scores = cross_val_score(lr_pipe, X_train, y_train, cv=cv, scoring="roc_auc", n_jobs=-1)
+    lr_cv_scores = cross_val_score(lr_pipe, X_train, y_train, cv=cv, scoring="roc_auc", n_jobs=1)
     lr_pipe.fit(X_train, y_train)
     lr_test_auc = float(roc_auc_score(y_test, lr_pipe.predict_proba(X_test)[:, 1]))
 
     # 2. Random Forest Benchmark
     rf_pipe = build_modeling_pipeline(
-        RandomForestClassifier(n_estimators=150, max_depth=12, min_samples_leaf=5, random_state=RANDOM_STATE, n_jobs=-1),
+        RandomForestClassifier(n_estimators=150, max_depth=12, min_samples_leaf=5, random_state=RANDOM_STATE, n_jobs=1),
         use_smote=True,
     )
-    rf_cv_scores = cross_val_score(rf_pipe, X_train, y_train, cv=cv, scoring="roc_auc", n_jobs=-1)
+    rf_cv_scores = cross_val_score(rf_pipe, X_train, y_train, cv=cv, scoring="roc_auc", n_jobs=1)
     rf_pipe.fit(X_train, y_train)
     rf_test_auc = float(roc_auc_score(y_test, rf_pipe.predict_proba(X_test)[:, 1]))
 
-    # 3. Tuned XGBoost Champion via Stratified 5-Fold GridSearchCV
-    xgb_pipe = build_modeling_pipeline(
-        TaggedXGBClassifier(
-            eval_metric="logloss",
+    # 3. Tuned LightGBM Champion via Stratified 5-Fold GridSearchCV
+    lgbm_pipe = build_modeling_pipeline(
+        LGBMClassifier(
             random_state=RANDOM_STATE,
-            n_jobs=-1,
-            tree_method="hist",
+            n_jobs=2,
+            verbose=-1,
         ),
         use_smote=True,
     )
@@ -219,22 +217,32 @@ def train_and_evaluate(
         "classifier__n_estimators": [200, 300],
         "classifier__max_depth": [4, 6],
         "classifier__learning_rate": [0.05, 0.1],
+        "classifier__num_leaves": [31],
         "classifier__subsample": [0.85],
-        "classifier__colsample_bytree": [0.85],
     }
     grid = GridSearchCV(
-        estimator=xgb_pipe,
+        estimator=lgbm_pipe,
         param_grid=param_grid,
         scoring="roc_auc",
         cv=cv,
-        n_jobs=-1,
+        n_jobs=1,
         refit=True,
         verbose=0,
     )
     grid.fit(X_train, y_train)
     champion_pipe: ImbPipeline = grid.best_estimator_
 
-    xgb_cv_scores = cross_val_score(champion_pipe, X_train, y_train, cv=cv, scoring="roc_auc", n_jobs=-1)
+    # Export inference-only sklearn Pipeline (excluding SMOTE) for lightweight serving
+    inference_pipe = Pipeline(
+        steps=[
+            ("feature_engineer", champion_pipe.named_steps["feature_engineer"]),
+            ("route_freq", champion_pipe.named_steps["route_freq"]),
+            ("preprocessor", champion_pipe.named_steps["preprocessor"]),
+            ("classifier", champion_pipe.named_steps["classifier"]),
+        ]
+    )
+
+    xgb_cv_scores = cross_val_score(champion_pipe, X_train, y_train, cv=cv, scoring="roc_auc", n_jobs=1)
 
     y_prob = champion_pipe.predict_proba(X_test)[:, 1]
     y_pred_default = (y_prob >= 0.50).astype(int)
@@ -322,7 +330,7 @@ def train_and_evaluate(
                 "holdout_roc_auc": round(rf_test_auc, 4),
             },
             {
-                "model": "XGBoost Tuned (Champion)",
+                "model": "LightGBM Tuned (Champion)",
                 "cv_roc_auc_mean": round(float(xgb_cv_scores.mean()), 4),
                 "cv_roc_auc_std": round(float(xgb_cv_scores.std()), 4),
                 "holdout_roc_auc": round(test_roc_auc, 4),
@@ -350,7 +358,7 @@ def train_and_evaluate(
     }
 
     model_path.parent.mkdir(parents=True, exist_ok=True)
-    joblib.dump(champion_pipe, model_path, compress=3)
+    joblib.dump(inference_pipe, model_path, compress=3)
     metrics_path.write_text(json.dumps(metrics_payload, indent=2), encoding="utf-8")
 
     return metrics_payload

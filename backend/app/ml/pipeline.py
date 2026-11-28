@@ -17,7 +17,6 @@ from typing import Any
 import joblib
 import numpy as np
 import pandas as pd
-import xgboost as xgb
 
 from backend.app.ml.features import RAW_INPUT_COLUMNS
 
@@ -90,8 +89,7 @@ class BookingModelService:
         X_proc = preprocessor.transform(freq_df)
 
         clf = self._pipeline.named_steps["classifier"]
-        booster = clf.get_booster()
-        contribs = booster.predict(xgb.DMatrix(X_proc), pred_contribs=True)[0]
+        contribs = clf.booster_.predict(X_proc, pred_contrib=True)[0]
 
         base_logit = float(contribs[-1])
         base_prob = round(1.0 / (1.0 + math.exp(-base_logit)), 4)
