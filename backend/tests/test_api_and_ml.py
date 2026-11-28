@@ -140,3 +140,61 @@ def test_batch_prediction_lifecycle():
         dl = client.get(f"/api/v1/batch-predict/{job_id}/download")
         assert dl.status_code == 200
         assert "booking_probability" in dl.text
+
+
+def test_saas_scoring_treeshap_and_tenant_isolation():
+    payload = {
+        "tenant_id": "airline_delta_prod",
+        "session_id": "sess_89f4b1e2a9",
+        "customer_id": "cust_anon_55102",
+        "search_context": {
+            "origin_airport": "LHR",
+            "destination_airport": "JFK",
+            "departure_date": "2026-12-05T09:30:00Z",
+            "return_date": "2026-12-12T18:00:00Z",
+            "passenger_count": 2,
+            "trip_type": "round_trip",
+            "sales_channel": "mobile_app",
+        },
+        "client_options": {
+            "include_shap_explanations": True,
+            "decision_threshold": 0.65,
+        },
+    }
+    with TestClient(app) as client:
+        resp = client.post("/api/v1/predictions/score", json=payload)
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["tenant_id"] == "airline_delta_prod"
+        assert data["session_id"] == "sess_89f4b1e2a9"
+        assert "base_value" in data["explainability"]
+        assert len(data["explainability"]["top_contributing_features"]) >= 1
+
+        # Verify drift telemetry endpoint
+        drift = client.get("/api/v1/telemetry/drift?tenant_id=airline_delta_prod")
+        assert drift.status_code == 200
+        assert drift.json()["tenant_id"] == "airline_delta_prod"
+        assert len(drift.json()["features"]) >= 3
+
+        # Verify campaign rule creation & tenant isolation
+        rule_resp = client.post(
+            "/api/v1/campaigns/rules",
+            headers={"X-Tenant-ID": "airline_delta_prod"},
+            json={
+                "name": "Transatlantic High-Intent Offer",
+                "min_probability": 0.65,
+                "max_probability": 1.0,
+                "route_category": "Long-Haul International",
+                "action_type": "dynamic_seat_discount",
+                "webhook_url": "https://crm.delta.example/hook",
+            },
+        )
+        assert rule_resp.status_code == 201
+        assert rule_resp.json()["tenant_id"] == "airline_delta_prod"
+
+        other_tenant_rules = client.get(
+            "/api/v1/campaigns/rules",
+            headers={"X-Tenant-ID": "airline_other_tenant"},
+        )
+        assert other_tenant_rules.status_code == 200
+        assert len(other_tenant_rules.json()) == 0

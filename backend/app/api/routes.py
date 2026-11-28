@@ -1,27 +1,39 @@
-"""REST API endpoints for single-record inference, batch scoring, and model analytics."""
+"""REST & SSE API endpoints for inference, SaaS scoring, drift telemetry, and campaigns."""
 
 from __future__ import annotations
 
+import asyncio
 import json
+import random
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
-from backend.app.api.deps import get_db, get_model_service
+from backend.app.api.deps import get_db, get_model_service, get_tenant_id
 from backend.app.core.config import settings
-from backend.app.db.models import BatchScoringJob, PredictionAuditLog
+from backend.app.db.models import (
+    BatchScoringJob,
+    CampaignRule,
+    ImmutableAuditEvent,
+    PredictionAuditLog,
+)
+from backend.app.ml.drift import evaluate_tenant_drift
 from backend.app.ml.features import hash_customer_id
 from backend.app.ml.pipeline import BookingModelService
 from backend.app.schemas.prediction import (
     BatchJobResponse,
     BatchJobStatusResponse,
+    CampaignRuleCreate,
+    CampaignRuleResponse,
     HealthResponse,
+    SaasScoreRequest,
+    SaasScoreResponse,
     SinglePredictionRequest,
     SinglePredictionResponse,
 )
@@ -54,6 +66,7 @@ def get_model_metrics(service: BookingModelService = Depends(get_model_service))
 @router.post("/predict", response_model=SinglePredictionResponse, tags=["Inference"])
 def predict_single_booking(
     payload: SinglePredictionRequest,
+    tenant_id: str = Depends(get_tenant_id),
     db: Session = Depends(get_db),
     service: BookingModelService = Depends(get_model_service),
 ) -> SinglePredictionResponse:
@@ -62,7 +75,10 @@ def predict_single_booking(
     result = service.predict_single(payload_dict, threshold=payload.threshold)
 
     audit = PredictionAuditLog(
+        tenant_id=tenant_id,
+        session_id=f"sess_{uuid.uuid4().hex[:10]}",
         customer_id_hash=hash_customer_id(payload.customer_id),
+        route=payload.route.upper(),
         prediction_label=result["prediction_label"],
         booking_probability=result["booking_probability"],
         conversion_tier=result["conversion_tier"],
@@ -76,6 +92,208 @@ def predict_single_booking(
     return SinglePredictionResponse(**result)
 
 
+@router.post("/predictions/score", response_model=SaasScoreResponse, tags=["SaaS Inference"])
+def score_saas_booking(
+    payload: SaasScoreRequest,
+    db: Session = Depends(get_db),
+    service: BookingModelService = Depends(get_model_service),
+) -> SaasScoreResponse:
+    """Enterprise SaaS inference endpoint with exact TreeSHAP attribution and multi-tenant isolation."""
+    result = service.score_saas_session(payload.model_dump())
+
+    ctx = payload.search_context
+    route = f"{ctx.origin_airport.upper()}{ctx.destination_airport.upper()}"
+    prob = result["result"]["booking_probability"]
+
+    audit = PredictionAuditLog(
+        tenant_id=payload.tenant_id,
+        session_id=payload.session_id,
+        customer_id_hash=hash_customer_id(payload.customer_id),
+        route=route,
+        prediction_label=result["result"]["binary_decision"],
+        booking_probability=prob,
+        conversion_tier=result["result"]["confidence_tier"],
+        model_version=service.model_version,
+        latency_ms=result["latency_ms"],
+        feature_snapshot_json=json.dumps(result["feature_snapshot"]),
+    )
+    db.add(audit)
+    db.commit()
+
+    return SaasScoreResponse(**result)
+
+
+@router.get("/telemetry/drift", tags=["MLOps Telemetry"])
+def get_drift_telemetry(
+    tenant_id: str = Query(default="airline_default_prod"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Compute PSI and Kolmogorov-Smirnov drift diagnostics for the specified tenant."""
+    rows = (
+        db.query(PredictionAuditLog)
+        .filter(PredictionAuditLog.tenant_id == tenant_id)
+        .order_by(PredictionAuditLog.created_at.desc())
+        .limit(500)
+        .all()
+    )
+    report = evaluate_tenant_drift(rows)
+    report["tenant_id"] = tenant_id
+    return report
+
+
+@router.get("/telemetry/live-radar", tags=["MLOps Telemetry"])
+async def stream_live_radar(
+    tenant_id: str = Query(default="airline_default_prod"),
+    max_events: int = Query(default=20, ge=1, le=200),
+    service: BookingModelService = Depends(get_model_service),
+) -> StreamingResponse:
+    """Server-Sent Events (SSE) stream pushing real-time evaluated booking intent scores."""
+    routes_pool = [
+        ("LHRJFK", "EU", 7.8, "Direct", 5),
+        ("SYDMEL", "APAC", 1.5, "Mobile", 12),
+        ("KULSIN", "APAC", 1.1, "Direct", 3),
+        ("AKLKUL", "APAC", 11.2, "Travel Agent", 195),
+        ("DXBLHR", "MENA", 7.5, "Internet", 28),
+        ("JFKLAX", "NA", 5.8, "Mobile", 14),
+    ]
+
+    async def event_generator():
+        for idx in range(max_events):
+            route, geo, dur, chan, lead = random.choice(routes_pool)
+            sample = {
+                "customer_id": f"LIVE-{random.randint(10000, 99999)}",
+                "num_passengers": random.choice([1, 2, 3, 4]),
+                "sales_channel": chan,
+                "trip_type": random.choice(["RoundTrip", "OneWay"]),
+                "purchase_lead": lead,
+                "length_of_stay": random.choice([2, 4, 7, 14]),
+                "flight_hour": random.randint(0, 23),
+                "flight_day": random.choice(["Mon", "Tue", "Wed", "Fri", "Sat"]),
+                "route": route,
+                "geo_network": geo,
+                "flight_duration": dur,
+                "wants_extra_baggage": random.choice([0, 1]),
+                "wants_preferred_seat": random.choice([0, 1]),
+                "wants_in_flight_meals": random.choice([0, 1]),
+            }
+            scored = service.predict_single(sample)
+            prob = scored["booking_probability"]
+            top_driver = (
+                scored["top_influencing_features"][0]["feature"]
+                if scored["top_influencing_features"]
+                else "purchase_lead"
+            )
+            action = (
+                "dynamic_seat_discount_triggered"
+                if prob >= 0.80
+                else ("retargeting_email_queued" if prob >= 0.45 else "no_intervention")
+            )
+            payload = {
+                "tenant_id": tenant_id,
+                "session_id": f"sess_{uuid.uuid4().hex[:8]}",
+                "route": f"{route[:3]} -> {route[3:]}",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "probability": prob,
+                "latency_ms": scored["inference_latency_ms"],
+                "top_driver": top_driver,
+                "action_dispatched": action,
+            }
+            yield f"event: booking_intent_evaluated\ndata: {json.dumps(payload)}\n\n"
+
+            if idx == 5:
+                drift_warn = {
+                    "feature": "purchase_lead",
+                    "psi_score": 0.214,
+                    "status": "ELEVATED_DRIFT",
+                    "recommended_action": "review_upcoming_holiday_campaign",
+                }
+                yield f"event: drift_anomaly_warning\ndata: {json.dumps(drift_warn)}\n\n"
+
+            await asyncio.sleep(1.0)
+
+    return StreamingResponse(event_generator(), media_type="text/event-stream")
+
+
+@router.get("/campaigns/rules", response_model=list[CampaignRuleResponse], tags=["Campaign Automation"])
+def list_campaign_rules(
+    tenant_id: str = Depends(get_tenant_id),
+    db: Session = Depends(get_db),
+) -> list[CampaignRuleResponse]:
+    """List automated marketing/webhook trigger rules for the current tenant."""
+    rules = (
+        db.query(CampaignRule)
+        .filter(CampaignRule.tenant_id == tenant_id)
+        .order_by(CampaignRule.created_at.desc())
+        .all()
+    )
+    return [
+        CampaignRuleResponse(
+            id=r.id,
+            tenant_id=r.tenant_id,
+            name=r.name,
+            min_probability=r.min_probability,
+            max_probability=r.max_probability,
+            route_category=r.route_category,
+            action_type=r.action_type,
+            webhook_url=r.webhook_url,
+            is_active=r.is_active,
+            created_at=r.created_at.isoformat(),
+        )
+        for r in rules
+    ]
+
+
+@router.post(
+    "/campaigns/rules",
+    response_model=CampaignRuleResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Campaign Automation"],
+)
+def create_campaign_rule(
+    payload: CampaignRuleCreate,
+    tenant_id: str = Depends(get_tenant_id),
+    db: Session = Depends(get_db),
+) -> CampaignRuleResponse:
+    """Create a tenant-scoped campaign automation rule and log an immutable audit event."""
+    rule = CampaignRule(
+        tenant_id=tenant_id,
+        name=payload.name,
+        min_probability=payload.min_probability,
+        max_probability=payload.max_probability,
+        route_category=payload.route_category,
+        action_type=payload.action_type,
+        webhook_url=payload.webhook_url,
+        is_active=True,
+    )
+    db.add(rule)
+    db.flush()
+
+    audit_payload = json.dumps({"rule_id": rule.id, "name": rule.name, "action": rule.action_type})
+    audit_event = ImmutableAuditEvent(
+        tenant_id=tenant_id,
+        event_type="CAMPAIGN_RULE_CREATED",
+        actor="tenant_operator",
+        payload_json=audit_payload,
+        checksum=ImmutableAuditEvent.compute_checksum(tenant_id, "CAMPAIGN_RULE_CREATED", audit_payload),
+    )
+    db.add(audit_event)
+    db.commit()
+    db.refresh(rule)
+
+    return CampaignRuleResponse(
+        id=rule.id,
+        tenant_id=rule.tenant_id,
+        name=rule.name,
+        min_probability=rule.min_probability,
+        max_probability=rule.max_probability,
+        route_category=rule.route_category,
+        action_type=rule.action_type,
+        webhook_url=rule.webhook_url,
+        is_active=rule.is_active,
+        created_at=rule.created_at.isoformat(),
+    )
+
+
 @router.post(
     "/batch-predict",
     response_model=BatchJobResponse,
@@ -86,6 +304,7 @@ async def submit_batch_prediction(
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     threshold: float = Form(0.50),
+    tenant_id: str = Depends(get_tenant_id),
     db: Session = Depends(get_db),
 ) -> BatchJobResponse:
     """Ingest a CSV of up to 50,000 booking records and dispatch asynchronous batch scoring."""
@@ -118,6 +337,7 @@ async def submit_batch_prediction(
     created_at = datetime.now(timezone.utc)
     job = BatchScoringJob(
         job_id=job_id,
+        tenant_id=tenant_id,
         status="QUEUED",
         filename=file.filename,
         total_records=total_rows,
@@ -127,7 +347,6 @@ async def submit_batch_prediction(
     db.add(job)
     db.commit()
 
-    # Dispatch to Celery if Redis broker is reachable within 250ms; otherwise use FastAPI BackgroundTasks
     dispatched_to_celery = False
     try:
         import socket

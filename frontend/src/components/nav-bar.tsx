@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BarChart3, Layers, Plane } from "lucide-react";
+import { Activity, BarChart3, Layers, Plane, Radio, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { href: "/", label: "Model Performance", icon: BarChart3 },
+  { href: "/radar", label: "Live Radar", icon: Radio },
   { href: "/simulator", label: "Scenario Simulator", icon: Activity },
-  { href: "/batch", label: "Batch Scoring Hub", icon: Layers },
+  { href: "/batch", label: "Batch Scoring", icon: Layers },
+  { href: "/governance", label: "Drift & Campaigns", icon: ShieldCheck },
 ];
 
 export function NavBar() {

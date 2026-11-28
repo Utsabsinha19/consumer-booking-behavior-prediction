@@ -1,13 +1,15 @@
-"""Production ML inference service wrapper.
+"""Production ML inference service wrapper with exact TreeSHAP explainability.
 
 Loads the serialized Scikit-learn / imbalanced-learn pipeline once at startup
-and serves sub-25ms single-record predictions and vectorized batch scoring.
+and serves sub-25ms single-record predictions, TreeSHAP attributions, and batch scoring.
 """
 
 from __future__ import annotations
 
 import json
+import math
 import time
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -15,6 +17,7 @@ from typing import Any
 import joblib
 import numpy as np
 import pandas as pd
+import xgboost as xgb
 
 from backend.app.ml.features import RAW_INPUT_COLUMNS
 
@@ -29,6 +32,15 @@ def classify_conversion_tier(probability: float) -> str:
     if probability >= 0.40:
         return "Medium Intent"
     return "Low Intent"
+
+
+def classify_saas_confidence_tier(probability: float) -> str:
+    """Map probability to SaaS contract confidence tier."""
+    if probability >= 0.70:
+        return "HIGH_INTENT"
+    if probability >= 0.40:
+        return "MEDIUM_INTENT"
+    return "LOW_INTENT"
 
 
 class BookingModelService:
@@ -70,48 +82,49 @@ class BookingModelService:
         if self._pipeline is None:
             self.load()
 
-    def _compute_local_influencers(self, record: dict[str, Any]) -> list[dict[str, Any]]:
-        """Compute fast, deterministic top influencing behavioral signals for a single record."""
-        influencers: list[dict[str, Any]] = []
+    def _compute_treeshap(self, df: pd.DataFrame) -> tuple[float, list[dict[str, Any]], dict[str, Any]]:
+        """Compute exact TreeSHAP feature contributions via XGBoost pred_contribs."""
+        eng_df = self._pipeline.named_steps["feature_engineer"].transform(df)
+        freq_df = self._pipeline.named_steps["route_freq"].transform(eng_df)
+        preprocessor = self._pipeline.named_steps["preprocessor"]
+        X_proc = preprocessor.transform(freq_df)
 
-        lead = float(record.get("purchase_lead", 30))
-        if 3 <= lead <= 45:
-            influencers.append({"feature": "purchase_lead", "importance_weight": 0.34, "direction": "positive"})
-        elif lead > 180:
-            influencers.append({"feature": "purchase_lead", "importance_weight": -0.38, "direction": "negative"})
-        else:
-            influencers.append({"feature": "purchase_lead", "importance_weight": 0.12, "direction": "positive"})
+        clf = self._pipeline.named_steps["classifier"]
+        booster = clf.get_booster()
+        contribs = booster.predict(xgb.DMatrix(X_proc), pred_contribs=True)[0]
 
-        ancillary_sum = (
-            int(record.get("wants_extra_baggage", 0))
-            + int(record.get("wants_preferred_seat", 0))
-            + int(record.get("wants_in_flight_meals", 0))
-        )
-        if int(record.get("wants_extra_baggage", 0)) == 1:
-            influencers.append({"feature": "wants_extra_baggage", "importance_weight": 0.24, "direction": "positive"})
-        elif ancillary_sum == 0:
-            influencers.append({"feature": "ancillary_bundle_count", "importance_weight": -0.22, "direction": "negative"})
+        base_logit = float(contribs[-1])
+        base_prob = round(1.0 / (1.0 + math.exp(-base_logit)), 4)
 
-        channel = str(record.get("sales_channel", "Internet"))
-        if channel in {"Direct", "Mobile"}:
-            influencers.append({"feature": "sales_channel", "importance_weight": 0.21, "direction": "positive"})
-        elif channel == "Travel Agent":
-            influencers.append({"feature": "sales_channel", "importance_weight": -0.18, "direction": "negative"})
+        feature_names = list(preprocessor.get_feature_names_out())
+        shap_items = []
+        for fname, val, phi in zip(feature_names, X_proc[0], contribs[:-1]):
+            clean_name = fname.replace("num__", "").replace("cat__", "")
+            shap_val = round(float(phi), 4)
+            if abs(shap_val) < 1e-4:
+                continue
+            shap_items.append(
+                {
+                    "feature_name": clean_name,
+                    "value": round(float(val), 3),
+                    "shap_value": shap_val,
+                    "impact": "INCREASES_PROBABILITY" if shap_val >= 0 else "DECREASES_PROBABILITY",
+                }
+            )
 
-        duration = float(record.get("flight_duration", 5.0))
-        if duration > 10.0:
-            influencers.append({"feature": "flight_duration", "importance_weight": -0.15, "direction": "negative"})
-        else:
-            influencers.append({"feature": "flight_duration", "importance_weight": 0.14, "direction": "positive"})
+        shap_items.sort(key=lambda x: abs(x["shap_value"]), reverse=True)
 
-        if int(record.get("num_passengers", 1)) >= 3:
-            influencers.append({"feature": "num_passengers", "importance_weight": 0.19, "direction": "positive"})
-
-        influencers.sort(key=lambda x: abs(x["importance_weight"]), reverse=True)
-        return influencers[:3]
+        snapshot = {
+            "purchase_lead_time_days": int(eng_df["purchase_lead_time_days"].iloc[0]),
+            "flight_duration_category": str(eng_df["flight_duration_bracket"].iloc[0]).lower(),
+            "weekend_travel": bool(eng_df["weekend_travel_flag"].iloc[0]),
+            "booking_window": str(eng_df["advance_booking_window"].iloc[0]).lower(),
+            "passenger_to_trip_ratio": round(float(eng_df["passenger_to_duration_ratio"].iloc[0]), 3),
+        }
+        return base_prob, shap_items[:5], snapshot
 
     def predict_single(self, payload: dict[str, Any], threshold: float = 0.50) -> dict[str, Any]:
-        """Score a single customer booking session in < 25ms."""
+        """Score a single customer booking session with exact TreeSHAP attribution."""
         self._ensure_loaded()
         start = time.perf_counter()
 
@@ -121,8 +134,18 @@ class BookingModelService:
 
         df = pd.DataFrame([row])
         prob = float(self._pipeline.predict_proba(df)[0, 1])
+        _, shap_items, _ = self._compute_treeshap(df)
         label = int(prob >= threshold)
         latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
+
+        influencers = [
+            {
+                "feature": item["feature_name"],
+                "importance_weight": item["shap_value"],
+                "direction": "positive" if item["shap_value"] >= 0 else "negative",
+            }
+            for item in shap_items[:3]
+        ]
 
         return {
             "customer_id": str(payload.get("customer_id", "UNKNOWN")),
@@ -132,7 +155,84 @@ class BookingModelService:
             "model_version": self.model_version,
             "inference_timestamp": datetime.now(timezone.utc).isoformat(),
             "inference_latency_ms": latency_ms,
-            "top_influencing_features": self._compute_local_influencers(payload),
+            "top_influencing_features": influencers,
+        }
+
+    def score_saas_session(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Execute enterprise SaaS scoring contract (Section 8.1) with TreeSHAP."""
+        self._ensure_loaded()
+        start = time.perf_counter()
+
+        ctx = payload["search_context"]
+        opts = payload.get("client_options", {})
+        threshold = float(opts.get("decision_threshold", 0.50))
+        include_shap = bool(opts.get("include_shap_explanations", True))
+
+        dep_dt = pd.to_datetime(ctx["departure_date"], utc=True)
+        now_dt = datetime.now(timezone.utc)
+        lead_days = max(0, int((dep_dt - now_dt).days))
+
+        stay_days = 0
+        if ctx.get("return_date"):
+            ret_dt = pd.to_datetime(ctx["return_date"], utc=True)
+            stay_days = max(0, int((ret_dt - dep_dt).days))
+
+        day_names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        flight_day = day_names[dep_dt.dayofweek]
+        flight_hour = int(dep_dt.hour)
+
+        channel_map = {
+            "mobile_app": "Mobile",
+            "web": "Internet",
+            "internet": "Internet",
+            "direct": "Direct",
+            "ota": "Travel Agent",
+        }
+        trip_map = {
+            "round_trip": "RoundTrip",
+            "one_way": "OneWay",
+            "multi_city": "CircleTrip",
+        }
+
+        route = f"{ctx['origin_airport'].upper()}{ctx['destination_airport'].upper()}"
+        row = {
+            "num_passengers": int(ctx["passenger_count"]),
+            "sales_channel": channel_map.get(str(ctx["sales_channel"]).lower(), "Internet"),
+            "trip_type": trip_map.get(str(ctx["trip_type"]).lower(), "RoundTrip"),
+            "purchase_lead": lead_days,
+            "length_of_stay": stay_days,
+            "flight_hour": flight_hour,
+            "flight_day": flight_day,
+            "route": route,
+            "geo_network": str(ctx.get("geo_network", "APAC")),
+            "wants_extra_baggage": int(ctx.get("wants_extra_baggage", 1)),
+            "wants_preferred_seat": int(ctx.get("wants_preferred_seat", 0)),
+            "wants_in_flight_meals": int(ctx.get("wants_in_flight_meals", 0)),
+            "flight_duration": float(ctx.get("flight_duration", 7.5)),
+        }
+
+        df = pd.DataFrame([row])
+        prob = float(self._pipeline.predict_proba(df)[0, 1])
+        base_prob, shap_items, snapshot = self._compute_treeshap(df)
+        latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
+
+        return {
+            "prediction_id": f"pred_{uuid.uuid4().hex[:12].upper()}",
+            "tenant_id": payload["tenant_id"],
+            "session_id": payload["session_id"],
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "latency_ms": latency_ms,
+            "result": {
+                "booking_probability": round(prob, 4),
+                "binary_decision": int(prob >= threshold),
+                "confidence_tier": classify_saas_confidence_tier(prob),
+                "decision_threshold_applied": threshold,
+            },
+            "feature_snapshot": snapshot,
+            "explainability": {
+                "base_value": base_prob,
+                "top_contributing_features": shap_items if include_shap else [],
+            },
         }
 
     def predict_batch(self, df: pd.DataFrame, threshold: float = 0.50) -> pd.DataFrame:

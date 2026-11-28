@@ -1,6 +1,8 @@
 import type {
   BatchJobResponse,
   BatchJobStatusResponse,
+  CampaignRule,
+  DriftReportResponse,
   ModelMetricsResponse,
   SinglePredictionRequest,
   SinglePredictionResponse,
@@ -71,4 +73,50 @@ export async function fetchBatchJobStatus(
 
 export function getBatchDownloadUrl(jobId: string): string {
   return `${getApiBaseUrl()}/api/v1/batch-predict/${jobId}/download`;
+}
+
+export async function fetchDriftReport(
+  tenantId = "airline_default_prod"
+): Promise<DriftReportResponse> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/v1/telemetry/drift?tenant_id=${encodeURIComponent(tenantId)}`,
+    { cache: "no-store" }
+  );
+  return handleResponse<DriftReportResponse>(res);
+}
+
+export async function fetchCampaignRules(
+  tenantId = "airline_default_prod"
+): Promise<CampaignRule[]> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/campaigns/rules`, {
+    headers: { "X-Tenant-ID": tenantId },
+    cache: "no-store",
+  });
+  return handleResponse<CampaignRule[]>(res);
+}
+
+export async function createCampaignRule(
+  payload: {
+    name: string;
+    min_probability: number;
+    max_probability: number;
+    route_category: string;
+    action_type: string;
+    webhook_url: string;
+  },
+  tenantId = "airline_default_prod"
+): Promise<CampaignRule> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/campaigns/rules`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Tenant-ID": tenantId,
+    },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse<CampaignRule>(res);
+}
+
+export function getLiveRadarUrl(tenantId = "airline_default_prod"): string {
+  return `${getApiBaseUrl()}/api/v1/telemetry/live-radar?tenant_id=${encodeURIComponent(tenantId)}&max_events=50`;
 }

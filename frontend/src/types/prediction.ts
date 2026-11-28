@@ -120,3 +120,53 @@ export interface ModelMetricsResponse {
     direction: "positive" | "negative";
   }>;
 }
+
+export interface DriftFeatureMetric {
+  feature: string;
+  psi_score: number;
+  ks_statistic: number;
+  ks_p_value: number;
+  status: "HEALTHY" | "ELEVATED_DRIFT" | "CRITICAL_DRIFT";
+  live_mean: number;
+  baseline_mean: number;
+}
+
+export interface DriftReportResponse {
+  tenant_id: string;
+  evaluated_at: string;
+  live_sample_size: number;
+  overall_status: "STABLE" | "WARNING" | "RETRAINING_RECOMMENDED";
+  max_psi: number;
+  features: DriftFeatureMetric[];
+}
+
+export interface CampaignRule {
+  id: number;
+  tenant_id: string;
+  name: string;
+  min_probability: number;
+  max_probability: number;
+  route_category: string;
+  action_type: string;
+  webhook_url: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface LiveRadarEvent {
+  tenant_id: string;
+  session_id: string;
+  route: string;
+  timestamp: string;
+  probability: number;
+  latency_ms: number;
+  top_driver: string;
+  action_dispatched: string;
+}
+
+export interface DriftWarningEvent {
+  feature: string;
+  psi_score: number;
+  status: string;
+  recommended_action: string;
+}
