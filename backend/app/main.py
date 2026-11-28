@@ -3,7 +3,17 @@
 from __future__ import annotations
 
 import logging
+import sys
 from contextlib import asynccontextmanager
+from pathlib import Path
+
+# Ensure `backend/` is on sys.path and `app/__init__.py` runs even when loaded
+# directly by file path (e.g. Vercel's `entrypoint: "app/main.py"`).
+_SERVICE_ROOT = Path(__file__).resolve().parents[1]
+if str(_SERVICE_ROOT) not in sys.path:
+    sys.path.insert(0, str(_SERVICE_ROOT))
+if "backend" not in sys.modules:
+    import app as _app_pkg  # noqa: F401
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
