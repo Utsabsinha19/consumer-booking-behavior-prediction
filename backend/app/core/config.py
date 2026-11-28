@@ -5,11 +5,21 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-BASE_DIR = Path(__file__).resolve().parents[3]
-ARTIFACTS_DIR = Path(__file__).resolve().parents[1] / "ml" / "artifacts"
-IS_VERCEL = bool(os.getenv("VERCEL"))
-BATCH_STORAGE_DIR = Path("/tmp/batch_jobs") if IS_VERCEL else (BASE_DIR / "data" / "batch_jobs")
-DEFAULT_SQLITE_PATH = Path("/tmp/booking_system.db") if IS_VERCEL else (BASE_DIR / "data" / "booking_system.db")
+APP_DIR = Path(__file__).resolve().parents[1]
+SERVICE_ROOT = APP_DIR.parent
+ARTIFACTS_DIR = APP_DIR / "ml" / "artifacts"
+
+# Detect serverless / read-only filesystem (Vercel / AWS Lambda)
+_DATA_CANDIDATE = SERVICE_ROOT.parent / "data"
+_IS_READONLY = bool(
+    os.getenv("VERCEL")
+    or os.getenv("VERCEL_ENV")
+    or os.getenv("AWS_LAMBDA_FUNCTION_NAME")
+    or not os.access(SERVICE_ROOT, os.W_OK)
+)
+
+BATCH_STORAGE_DIR = Path("/tmp/batch_jobs") if _IS_READONLY else (_DATA_CANDIDATE / "batch_jobs")
+DEFAULT_SQLITE_PATH = Path("/tmp/booking_system.db") if _IS_READONLY else (_DATA_CANDIDATE / "booking_system.db")
 
 
 class Settings:
@@ -37,4 +47,8 @@ class Settings:
 
 
 settings = Settings()
-settings.BATCH_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    settings.BATCH_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    settings.BATCH_DIR = Path("/tmp/batch_jobs")
+    settings.BATCH_DIR.mkdir(parents=True, exist_ok=True)
