@@ -2,8 +2,35 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --bg-canvas: #f6f4ef;
+  --bg-surface: #fcfbf8;
+  --bg-well: #f0ece3;
+  --border-stone: #e4dfd5;
+  --ink-primary: #1a211e;
+  --ink-secondary: #5c6660;
+  --accent-teal: #1f5e5b;
+  --accent-moss: #2d6a4f;
+  --accent-ochre: #b0722b;
+  --accent-terracotta: #b44c43;
+}
+
 body {
-  background-color: #090d16;
-  color: #f1f5f9;
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(at 12% 8%, rgba(216, 228, 221, 0.55) 0px, transparent 48%),
+    radial-gradient(at 88% 12%, rgba(235, 225, 210, 0.65) 0px, transparent 52%),
+    radial-gradient(at 50% 92%, rgba(224, 232, 228, 0.45) 0px, transparent 55%);
+  background-attachment: fixed;
+  color: var(--ink-primary);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+::selection {
+  background-color: rgba(31, 94, 91, 0.16);
+  color: #1a211e;
+}
+
+input[type="range"] {
+  accent-color: #1f5e5b;
 }

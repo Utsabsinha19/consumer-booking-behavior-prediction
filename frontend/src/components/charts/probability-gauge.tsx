@@ -16,17 +16,17 @@ export function ProbabilityGauge({
 
   const strokeColor =
     tier === "High Intent"
-      ? "#10b981"
+      ? "#2d6a4f"
       : tier === "Medium Intent"
-      ? "#f59e0b"
-      : "#ef4444";
+      ? "#b0722b"
+      : "#b44c43";
 
   const badgeClass =
     tier === "High Intent"
-      ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+      ? "bg-[#e8f3ec] text-[#2d6a4f] border-[#c4decb]"
       : tier === "Medium Intent"
-      ? "bg-amber-500/15 text-amber-400 border-amber-500/30"
-      : "bg-rose-500/15 text-rose-400 border-rose-500/30";
+      ? "bg-[#fbf3e6] text-[#9a6220] border-[#ebd6b5]"
+      : "bg-[#fbeceb] text-[#b44c43] border-[#ecc9c5]";
 
   return (
     <div className="flex flex-col items-center justify-center py-2">
@@ -34,7 +34,7 @@ export function ProbabilityGauge({
         <path
           d="M 27 105 A 78 78 0 0 1 183 105"
           fill="none"
-          stroke="#1e293b"
+          stroke="#e6e1d6"
           strokeWidth="16"
           strokeLinecap="round"
         />
@@ -52,7 +52,7 @@ export function ProbabilityGauge({
           x="105"
           y="88"
           textAnchor="middle"
-          className="fill-slate-100 text-3xl font-bold"
+          className="fill-[#1a211e] text-3xl font-bold"
         >
           {pct.toFixed(1)}%
         </text>
@@ -60,7 +60,7 @@ export function ProbabilityGauge({
           x="105"
           y="108"
           textAnchor="middle"
-          className="fill-slate-400 text-xs"
+          className="fill-[#5c6660] text-xs"
         >
           Conversion Probability
         </text>

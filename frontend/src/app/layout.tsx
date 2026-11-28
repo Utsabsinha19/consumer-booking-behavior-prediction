@@ -18,8 +18,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className={`${inter.className} min-h-screen bg-[#090d16] text-slate-100 antialiased`}>
+    <html lang="en">
+      <body className={`${inter.className} min-h-screen text-[#1a211e] antialiased`}>
         <Providers>
           <NavBar />
           <main className="mx-auto max-w-7xl px-6 py-8">{children}</main>

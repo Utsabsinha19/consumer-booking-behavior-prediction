@@ -9,7 +9,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "rounded-xl border border-slate-800 bg-slate-900/70 p-5 shadow-sm",
+        "rounded-2xl border border-[#e4dfd5] bg-[#fcfbf8] p-5 shadow-[0_1px_2px_rgba(26,33,30,0.03),0_8px_24px_-12px_rgba(26,33,30,0.06)]",
         className
       )}
       {...props}
@@ -31,9 +31,9 @@ export function CardHeader({
   return (
     <div className="mb-4 flex items-start justify-between gap-4">
       <div>
-        <h3 className="text-base font-semibold text-slate-100">{title}</h3>
+        <h3 className="text-base font-semibold tracking-tight text-[#1a211e]">{title}</h3>
         {subtitle ? (
-          <p className="mt-0.5 text-xs text-slate-400">{subtitle}</p>
+          <p className="mt-0.5 text-xs text-[#5c6660]">{subtitle}</p>
         ) : null}
       </div>
       {action}

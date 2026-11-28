@@ -30,6 +30,9 @@ const simulatorSchema = z.object({
 
 type SimulatorFormValues = z.infer<typeof simulatorSchema>;
 
+const INPUT_CLASS =
+  "w-full rounded-lg border border-[#dfd9ce] bg-[#f7f4ed] px-3 py-2 text-sm text-[#1a211e] focus:border-[#1f5e5b] focus:outline-none";
+
 export default function SimulatorPage() {
   const [result, setResult] = useState<SinglePredictionResponse | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -76,11 +79,11 @@ export default function SimulatorPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight text-white">
+        <h2 className="text-2xl font-bold tracking-tight text-[#1a211e]">
           Single-Customer Scenario Simulator
         </h2>
-        <p className="mt-1 text-sm text-slate-400">
-          Adjust behavioral, itinerary, and ancillary parameters to score real-time booking completion intent.
+        <p className="mt-1 text-sm text-[#5c6660]">
+          Adjust behavioral, itinerary, and ancillary parameters to score real-time booking completion intent with TreeSHAP attribution.
         </p>
       </div>
 
@@ -93,22 +96,16 @@ export default function SimulatorPage() {
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-[#5c6660]">
                   Customer ID
                 </label>
-                <input
-                  {...register("customer_id")}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-                />
+                <input {...register("customer_id")} className={INPUT_CLASS} />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-[#5c6660]">
                   Sales Channel
                 </label>
-                <select
-                  {...register("sales_channel")}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-                >
+                <select {...register("sales_channel")} className={INPUT_CLASS}>
                   <option value="Internet">Internet</option>
                   <option value="Mobile">Mobile</option>
                   <option value="Direct">Direct</option>
@@ -116,13 +113,10 @@ export default function SimulatorPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-[#5c6660]">
                   Trip Type
                 </label>
-                <select
-                  {...register("trip_type")}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-                >
+                <select {...register("trip_type")} className={INPUT_CLASS}>
                   <option value="RoundTrip">RoundTrip</option>
                   <option value="OneWay">OneWay</option>
                   <option value="CircleTrip">CircleTrip</option>
@@ -132,22 +126,16 @@ export default function SimulatorPage() {
 
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-[#5c6660]">
                   Route (IATA Pair)
                 </label>
-                <input
-                  {...register("route")}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm uppercase text-slate-100"
-                />
+                <input {...register("route")} className={`${INPUT_CLASS} uppercase`} />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-[#5c6660]">
                   Flight Day
                 </label>
-                <select
-                  {...register("flight_day")}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-                >
+                <select {...register("flight_day")} className={INPUT_CLASS}>
                   {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
                     <option key={d} value={d}>
                       {d}
@@ -156,24 +144,18 @@ export default function SimulatorPage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">
+                <label className="mb-1 block text-xs font-medium text-[#5c6660]">
                   Flight Hour (0-23)
                 </label>
-                <input
-                  type="number"
-                  min={0}
-                  max={23}
-                  {...register("flight_hour")}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100"
-                />
+                <input type="number" min={0} max={23} {...register("flight_hour")} className={INPUT_CLASS} />
               </div>
             </div>
 
-            <div className="space-y-4 rounded-lg border border-slate-800 bg-slate-950/60 p-4">
+            <div className="space-y-4 rounded-xl border border-[#e4dfd5] bg-[#f4f1ea] p-4">
               <div>
-                <div className="mb-1 flex justify-between text-xs text-slate-300">
+                <div className="mb-1 flex justify-between text-xs font-medium text-[#5c6660]">
                   <span>Purchase Lead Time</span>
-                  <span className="font-mono text-blue-400">{purchaseLead} days</span>
+                  <span className="font-mono font-semibold text-[#1f5e5b]">{purchaseLead} days</span>
                 </div>
                 <input
                   type="range"
@@ -181,14 +163,14 @@ export default function SimulatorPage() {
                   max={365}
                   value={purchaseLead}
                   onChange={(e) => setValue("purchase_lead", Number(e.target.value))}
-                  className="w-full accent-blue-500"
+                  className="w-full"
                 />
               </div>
 
               <div>
-                <div className="mb-1 flex justify-between text-xs text-slate-300">
+                <div className="mb-1 flex justify-between text-xs font-medium text-[#5c6660]">
                   <span>Flight Duration</span>
-                  <span className="font-mono text-blue-400">{flightDuration} hrs</span>
+                  <span className="font-mono font-semibold text-[#1f5e5b]">{flightDuration} hrs</span>
                 </div>
                 <input
                   type="range"
@@ -197,14 +179,14 @@ export default function SimulatorPage() {
                   step={0.5}
                   value={flightDuration}
                   onChange={(e) => setValue("flight_duration", Number(e.target.value))}
-                  className="w-full accent-blue-500"
+                  className="w-full"
                 />
               </div>
 
               <div>
-                <div className="mb-1 flex justify-between text-xs text-slate-300">
+                <div className="mb-1 flex justify-between text-xs font-medium text-[#5c6660]">
                   <span>Passengers</span>
-                  <span className="font-mono text-blue-400">{numPassengers}</span>
+                  <span className="font-mono font-semibold text-[#1f5e5b]">{numPassengers}</span>
                 </div>
                 <input
                   type="range"
@@ -212,7 +194,7 @@ export default function SimulatorPage() {
                   max={9}
                   value={numPassengers}
                   onChange={(e) => setValue("num_passengers", Number(e.target.value))}
-                  className="w-full accent-blue-500"
+                  className="w-full"
                 />
               </div>
             </div>
@@ -225,12 +207,12 @@ export default function SimulatorPage() {
               ].map((item) => (
                 <label
                   key={item.name}
-                  className="flex cursor-pointer items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 px-3 py-2.5 text-xs font-medium text-slate-200"
+                  className="flex cursor-pointer items-center justify-between rounded-xl border border-[#e4dfd5] bg-[#f7f4ed] px-3 py-2.5 text-xs font-medium text-[#1a211e]"
                 >
                   <span>{item.label}</span>
                   <select
                     {...register(item.name as keyof SimulatorFormValues)}
-                    className="rounded bg-slate-800 px-2 py-1 text-xs text-slate-100"
+                    className="rounded border border-[#dfd9ce] bg-[#fcfbf8] px-2 py-1 text-xs text-[#1a211e]"
                   >
                     <option value={1}>Yes</option>
                     <option value={0}>No</option>
@@ -239,14 +221,12 @@ export default function SimulatorPage() {
               ))}
             </div>
 
-            {errorMsg ? (
-              <p className="text-xs text-rose-400">{errorMsg}</p>
-            ) : null}
+            {errorMsg ? <p className="text-xs text-[#b44c43]">{errorMsg}</p> : null}
 
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:opacity-60"
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#1f5e5b] px-4 py-2.5 text-sm font-semibold text-[#fcfbf8] transition hover:bg-[#184b48] disabled:opacity-60"
             >
               {isSubmitting ? (
                 <>
@@ -266,7 +246,7 @@ export default function SimulatorPage() {
         <Card className="lg:col-span-5">
           <CardHeader
             title="Live Inference Output"
-            subtitle="Calibrated probability, intent tier, and top drivers"
+            subtitle="Calibrated probability, intent tier, and exact TreeSHAP drivers"
           />
 
           {result ? (
@@ -277,36 +257,36 @@ export default function SimulatorPage() {
               />
 
               <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-                  <span className="text-slate-400">Predicted Label</span>
-                  <p className="mt-1 font-semibold text-slate-100">
+                <div className="rounded-xl border border-[#e4dfd5] bg-[#f4f1ea] p-3">
+                  <span className="text-[#5c6660]">Predicted Label</span>
+                  <p className="mt-1 font-semibold text-[#1a211e]">
                     {result.prediction_label === 1 ? "Will Complete (1)" : "Abandoned (0)"}
                   </p>
                 </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-                  <span className="text-slate-400">Inference Latency</span>
-                  <p className="mt-1 font-mono font-semibold text-emerald-400">
+                <div className="rounded-xl border border-[#e4dfd5] bg-[#f4f1ea] p-3">
+                  <span className="text-[#5c6660]">Inference Latency</span>
+                  <p className="mt-1 font-mono font-semibold text-[#2d6a4f]">
                     {result.inference_latency_ms} ms
                   </p>
                 </div>
               </div>
 
               <div>
-                <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Top Influencing Signals
+                <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#5c6660]">
+                  Top TreeSHAP Signals
                 </h4>
                 <div className="space-y-2">
                   {result.top_influencing_features.map((feat) => (
                     <div
                       key={feat.feature}
-                      className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/50 px-3 py-2 text-xs"
+                      className="flex items-center justify-between rounded-xl border border-[#e4dfd5] bg-[#f7f4ed] px-3 py-2 text-xs"
                     >
-                      <span className="font-mono text-slate-200">{feat.feature}</span>
+                      <span className="font-mono text-[#1a211e]">{feat.feature}</span>
                       <span
-                        className={`flex items-center gap-1 font-semibold ${
+                        className={`flex items-center gap-1 font-mono font-semibold ${
                           feat.direction === "positive"
-                            ? "text-emerald-400"
-                            : "text-rose-400"
+                            ? "text-[#2d6a4f]"
+                            : "text-[#b44c43]"
                         }`}
                       >
                         {feat.direction === "positive" ? (
@@ -315,7 +295,7 @@ export default function SimulatorPage() {
                           <ArrowDownRight className="h-3.5 w-3.5" />
                         )}
                         {feat.importance_weight > 0 ? "+" : ""}
-                        {feat.importance_weight.toFixed(2)}
+                        {feat.importance_weight.toFixed(3)}
                       </span>
                     </div>
                   ))}
@@ -323,9 +303,9 @@ export default function SimulatorPage() {
               </div>
             </div>
           ) : (
-            <div className="flex h-72 items-center justify-center text-center text-sm text-slate-500">
+            <div className="flex h-72 items-center justify-center text-center text-sm text-[#5c6660]">
               Adjust parameters on the left and click{" "}
-              <span className="mx-1 text-slate-300">Run Real-Time Prediction</span>{" "}
+              <span className="mx-1 font-semibold text-[#1f5e5b]">Run Real-Time Prediction</span>{" "}
               to inspect conversion probability.
             </div>
           )}

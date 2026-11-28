@@ -21,6 +21,9 @@ import {
 } from "@/lib/api-client";
 import { Card, CardHeader } from "@/components/ui/card";
 
+const INPUT_CLASS =
+  "w-full rounded-lg border border-[#dfd9ce] bg-[#f7f4ed] px-3 py-2 text-[#1a211e] focus:border-[#1f5e5b] focus:outline-none";
+
 export default function GovernancePage() {
   const [tenantId, setTenantId] = useState("airline_default_prod");
   const [ruleName, setRuleName] = useState("Long-Haul Retargeting Offer");
@@ -64,10 +67,10 @@ export default function GovernancePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight text-white">
+          <h2 className="text-2xl font-bold tracking-tight text-[#1a211e]">
             MLOps Drift Telemetry & Campaign Automation
           </h2>
-          <p className="mt-1 text-sm text-slate-400">
+          <p className="mt-1 text-sm text-[#5c6660]">
             Monitor Population Stability Index (PSI ≥ 0.20) and configure tenant-isolated webhook triggers.
           </p>
         </div>
@@ -75,7 +78,7 @@ export default function GovernancePage() {
         <select
           value={tenantId}
           onChange={(e) => setTenantId(e.target.value)}
-          className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200"
+          className="rounded-xl border border-[#dfd9ce] bg-[#fcfbf8] px-3 py-2 text-xs font-medium text-[#1a211e]"
         >
           <option value="airline_default_prod">Tenant: airline_default_prod</option>
           <option value="airline_delta_prod">Tenant: airline_delta_prod</option>
@@ -90,7 +93,7 @@ export default function GovernancePage() {
               title="Feature Drift Monitor (PSI & KS)"
               subtitle={`Overall Status: ${drift.overall_status} • Live Window: ${drift.live_sample_size} predictions`}
               action={
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-300">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#c4decb] bg-[#e8f3ec] px-2.5 py-1 text-xs font-semibold text-[#2d6a4f]">
                   <ShieldAlert className="h-3.5 w-3.5" />
                   Max PSI: {drift.max_psi.toFixed(4)}
                 </span>
@@ -99,24 +102,30 @@ export default function GovernancePage() {
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={drift.features}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                  <XAxis dataKey="feature" stroke="#94a3b8" fontSize={11} />
-                  <YAxis stroke="#94a3b8" fontSize={11} domain={[0, 0.35]} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e4dfd5" />
+                  <XAxis dataKey="feature" stroke="#6b756f" fontSize={11} />
+                  <YAxis stroke="#6b756f" fontSize={11} domain={[0, 0.35]} />
                   <Tooltip
-                    contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", fontSize: 12 }}
+                    contentStyle={{
+                      backgroundColor: "#fcfbf8",
+                      borderColor: "#e4dfd5",
+                      borderRadius: "10px",
+                      color: "#1a211e",
+                      fontSize: 12,
+                    }}
                   />
-                  <ReferenceLine y={0.2} stroke="#f59e0b" strokeDasharray="4 4" />
-                  <ReferenceLine y={0.25} stroke="#ef4444" strokeDasharray="4 4" />
+                  <ReferenceLine y={0.2} stroke="#b0722b" strokeDasharray="4 4" />
+                  <ReferenceLine y={0.25} stroke="#b44c43" strokeDasharray="4 4" />
                   <Bar dataKey="psi_score" radius={[6, 6, 0, 0]}>
                     {drift.features.map((f, idx) => (
                       <Cell
                         key={idx}
                         fill={
                           f.psi_score >= 0.25
-                            ? "#ef4444"
+                            ? "#b44c43"
                             : f.psi_score >= 0.2
-                            ? "#f59e0b"
-                            : "#3b82f6"
+                            ? "#b0722b"
+                            : "#1f5e5b"
                         }
                       />
                     ))}
@@ -134,7 +143,7 @@ export default function GovernancePage() {
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
-                  <tr className="border-b border-slate-800 uppercase text-slate-400">
+                  <tr className="border-b border-[#e4dfd5] uppercase text-[#5c6660]">
                     <th className="py-2 pr-3">Feature</th>
                     <th className="py-2 px-3">PSI</th>
                     <th className="py-2 px-3">KS Stat</th>
@@ -142,17 +151,17 @@ export default function GovernancePage() {
                     <th className="py-2 pl-3">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/70">
+                <tbody className="divide-y divide-[#eeeae1]">
                   {drift.features.map((f) => (
                     <tr key={f.feature}>
-                      <td className="py-2.5 pr-3 font-mono text-slate-200">{f.feature}</td>
-                      <td className="py-2.5 px-3 font-mono text-slate-300">{f.psi_score.toFixed(4)}</td>
-                      <td className="py-2.5 px-3 font-mono text-slate-300">{f.ks_statistic.toFixed(4)}</td>
-                      <td className="py-2.5 px-3 font-mono text-slate-400">
+                      <td className="py-2.5 pr-3 font-mono text-[#1a211e]">{f.feature}</td>
+                      <td className="py-2.5 px-3 font-mono text-[#5c6660]">{f.psi_score.toFixed(4)}</td>
+                      <td className="py-2.5 px-3 font-mono text-[#5c6660]">{f.ks_statistic.toFixed(4)}</td>
+                      <td className="py-2.5 px-3 font-mono text-[#5c6660]">
                         {f.live_mean} / {f.baseline_mean}
                       </td>
                       <td className="py-2.5 pl-3">
-                        <span className="rounded bg-slate-800 px-2 py-0.5 text-[11px] font-semibold text-emerald-300">
+                        <span className="rounded-full bg-[#e8f3ec] px-2 py-0.5 text-[11px] font-semibold text-[#2d6a4f]">
                           {f.status}
                         </span>
                       </td>
@@ -173,17 +182,13 @@ export default function GovernancePage() {
           />
           <div className="space-y-3 text-xs">
             <div>
-              <label className="mb-1 block text-slate-300">Rule Name</label>
-              <input
-                value={ruleName}
-                onChange={(e) => setRuleName(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
-              />
+              <label className="mb-1 block text-[#5c6660]">Rule Name</label>
+              <input value={ruleName} onChange={(e) => setRuleName(e.target.value)} className={INPUT_CLASS} />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-slate-300">Min Probability</label>
+                <label className="mb-1 block text-[#5c6660]">Min Probability</label>
                 <input
                   type="number"
                   step={0.05}
@@ -191,11 +196,11 @@ export default function GovernancePage() {
                   max={1}
                   value={minProb}
                   onChange={(e) => setMinProb(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                  className={INPUT_CLASS}
                 />
               </div>
               <div>
-                <label className="mb-1 block text-slate-300">Max Probability</label>
+                <label className="mb-1 block text-[#5c6660]">Max Probability</label>
                 <input
                   type="number"
                   step={0.05}
@@ -203,19 +208,15 @@ export default function GovernancePage() {
                   max={1}
                   value={maxProb}
                   onChange={(e) => setMaxProb(Number(e.target.value))}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
+                  className={INPUT_CLASS}
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-slate-300">Route Category</label>
-                <select
-                  value={routeCat}
-                  onChange={(e) => setRouteCat(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
-                >
+                <label className="mb-1 block text-[#5c6660]">Route Category</label>
+                <select value={routeCat} onChange={(e) => setRouteCat(e.target.value)} className={INPUT_CLASS}>
                   <option value="ANY">ANY</option>
                   <option value="Domestic">Domestic</option>
                   <option value="Regional">Regional</option>
@@ -223,12 +224,8 @@ export default function GovernancePage() {
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-slate-300">Action Type</label>
-                <select
-                  value={actionType}
-                  onChange={(e) => setActionType(e.target.value)}
-                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
-                >
+                <label className="mb-1 block text-[#5c6660]">Action Type</label>
+                <select value={actionType} onChange={(e) => setActionType(e.target.value)} className={INPUT_CLASS}>
                   <option value="retargeting_email_15m">Retargeting Email (15m)</option>
                   <option value="dynamic_seat_discount">Dynamic Seat Discount</option>
                   <option value="urgency_banner_low_inventory">Urgency Banner</option>
@@ -237,19 +234,15 @@ export default function GovernancePage() {
             </div>
 
             <div>
-              <label className="mb-1 block text-slate-300">Webhook URL</label>
-              <input
-                value={webhookUrl}
-                onChange={(e) => setWebhookUrl(e.target.value)}
-                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100"
-              />
+              <label className="mb-1 block text-[#5c6660]">Webhook URL</label>
+              <input value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)} className={INPUT_CLASS} />
             </div>
 
             <button
               type="button"
               disabled={createMutation.isPending}
               onClick={() => createMutation.mutate()}
-              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
+              className="mt-2 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#1f5e5b] px-4 py-2.5 text-xs font-semibold text-[#fcfbf8] hover:bg-[#184b48] disabled:opacity-50"
             >
               <PlusCircle className="h-4 w-4" />
               {createMutation.isPending ? "Saving Rule..." : "Deploy Campaign Rule"}
@@ -258,12 +251,9 @@ export default function GovernancePage() {
         </Card>
 
         <Card className="lg:col-span-7">
-          <CardHeader
-            title="Active Tenant Campaign Rules"
-            subtitle={`Scoped to ${tenantId}`}
-          />
+          <CardHeader title="Active Tenant Campaign Rules" subtitle={`Scoped to ${tenantId}`} />
           {rules.length === 0 ? (
-            <p className="py-8 text-center text-xs text-slate-500">
+            <p className="py-8 text-center text-xs text-[#5c6660]">
               No campaign rules configured for {tenantId} yet. Create one on the left.
             </p>
           ) : (
@@ -271,16 +261,16 @@ export default function GovernancePage() {
               {rules.map((r) => (
                 <div
                   key={r.id}
-                  className="flex items-center justify-between rounded-lg border border-slate-800 bg-slate-950/60 p-3.5 text-xs"
+                  className="flex items-center justify-between rounded-xl border border-[#e4dfd5] bg-[#f7f4ed] p-3.5 text-xs"
                 >
                   <div>
-                    <p className="font-semibold text-slate-100">{r.name}</p>
-                    <p className="mt-0.5 text-slate-400">
-                      IF Prob ∈ [{r.min_probability.toFixed(2)}, {r.max_probability.toFixed(2)}] AND
-                      Route = {r.route_category} → <span className="text-blue-400">{r.action_type}</span>
+                    <p className="font-semibold text-[#1a211e]">{r.name}</p>
+                    <p className="mt-0.5 text-[#5c6660]">
+                      IF Prob ∈ [{r.min_probability.toFixed(2)}, {r.max_probability.toFixed(2)}] AND Route ={" "}
+                      {r.route_category} → <span className="font-medium text-[#1f5e5b]">{r.action_type}</span>
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-1 font-semibold text-emerald-300">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#c4decb] bg-[#e8f3ec] px-2.5 py-1 font-semibold text-[#2d6a4f]">
                     <Webhook className="h-3 w-3" />
                     ACTIVE
                   </span>
