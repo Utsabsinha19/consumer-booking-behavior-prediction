@@ -1,0 +1,27 @@
+{
+  "initial_rows": 50000,
+  "quarantined_rows": 20,
+  "duplicates_removed": 0,
+  "clean_rows": 49980,
+  "positive_class_count": 7592,
+  "negative_class_count": 42388,
+  "positive_rate": 0.1519,
+  "field_null_percentages": {
+    "customer_id": 0.0,
+    "num_passengers": 0.0,
+    "sales_channel": 0.2,
+    "trip_type": 0.0,
+    "purchase_lead": 0.2,
+    "length_of_stay": 0.0,
+    "flight_hour": 0.0,
+    "flight_day": 0.0,
+    "route": 0.0,
+    "geo_network": 14.8,
+    "wants_extra_baggage": 0.0,
+    "wants_preferred_seat": 0.0,
+    "wants_in_flight_meals": 0.0,
+    "flight_duration": 0.0,
+    "booking_complete": 0.0
+  },
+  "generated_at": "2026-11-28T11:37:37.204830+00:00"
+}
