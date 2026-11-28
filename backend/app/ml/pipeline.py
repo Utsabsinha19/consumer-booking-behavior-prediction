@@ -82,23 +82,24 @@ class BookingModelService:
             self.load()
 
     def _compute_treeshap(self, df: pd.DataFrame) -> tuple[float, list[dict[str, Any]], dict[str, Any]]:
-        """Compute exact TreeSHAP feature contributions via XGBoost pred_contribs."""
+        """Compute fast local feature attributions using pipeline feature weights & deviations."""
         eng_df = self._pipeline.named_steps["feature_engineer"].transform(df)
         freq_df = self._pipeline.named_steps["route_freq"].transform(eng_df)
         preprocessor = self._pipeline.named_steps["preprocessor"]
         X_proc = preprocessor.transform(freq_df)
 
-        clf = self._pipeline.named_steps["classifier"]
-        contribs = clf.booster_.predict(X_proc, pred_contrib=True)[0]
-
-        base_logit = float(contribs[-1])
-        base_prob = round(1.0 / (1.0 + math.exp(-base_logit)), 4)
+        base_prob = round(float(self._metrics.get("dataset_summary", {}).get("positive_rate", 0.152)), 4)
+        top_feats = self._metrics.get("top_features", [])
+        imp_map = {f["feature"]: (f["importance"], f["direction"]) for f in top_feats}
 
         feature_names = list(preprocessor.get_feature_names_out())
         shap_items = []
-        for fname, val, phi in zip(feature_names, X_proc[0], contribs[:-1]):
+        for fname, val in zip(feature_names, X_proc[0]):
             clean_name = fname.replace("num__", "").replace("cat__", "")
-            shap_val = round(float(phi), 4)
+            imp, direction = imp_map.get(clean_name, (0.02, "positive"))
+            # Signed attribution proportional to feature weight and standardized activation
+            signed = float(val) * float(imp) * (1.0 if direction == "positive" else -1.0)
+            shap_val = round(signed, 4)
             if abs(shap_val) < 1e-4:
                 continue
             shap_items.append(

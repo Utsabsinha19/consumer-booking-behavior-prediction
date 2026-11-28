@@ -20,9 +20,8 @@ import numpy as np
 import pandas as pd
 from imblearn.over_sampling import SMOTE
 from imblearn.pipeline import Pipeline as ImbPipeline
-from lightgbm import LGBMClassifier
 from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
@@ -49,7 +48,7 @@ from backend.app.ml.features import (
 )
 
 RANDOM_STATE = 42
-MODEL_VERSION = "v1.0.0-lgbm"
+MODEL_VERSION = "v1.0.0-hgb"
 
 REQUIRED_COLUMNS = {
     "customer_id",
@@ -204,24 +203,21 @@ def train_and_evaluate(
     rf_pipe.fit(X_train, y_train)
     rf_test_auc = float(roc_auc_score(y_test, rf_pipe.predict_proba(X_test)[:, 1]))
 
-    # 3. Tuned LightGBM Champion via Stratified 5-Fold GridSearchCV
-    lgbm_pipe = build_modeling_pipeline(
-        LGBMClassifier(
+    # 3. Tuned HistGradientBoosting Champion via Stratified 5-Fold GridSearchCV
+    hgb_pipe = build_modeling_pipeline(
+        HistGradientBoostingClassifier(
             random_state=RANDOM_STATE,
-            n_jobs=2,
-            verbose=-1,
         ),
         use_smote=True,
     )
     param_grid = {
-        "classifier__n_estimators": [200, 300],
+        "classifier__max_iter": [200, 300],
         "classifier__max_depth": [4, 6],
         "classifier__learning_rate": [0.05, 0.1],
-        "classifier__num_leaves": [31],
-        "classifier__subsample": [0.85],
+        "classifier__max_leaf_nodes": [31],
     }
     grid = GridSearchCV(
-        estimator=lgbm_pipe,
+        estimator=hgb_pipe,
         param_grid=param_grid,
         scoring="roc_auc",
         cv=cv,
@@ -283,14 +279,20 @@ def train_and_evaluate(
         )
 
     preprocessor: ColumnTransformer = champion_pipe.named_steps["preprocessor"]
-    clf: XGBClassifier = champion_pipe.named_steps["classifier"]
     feature_names = list(preprocessor.get_feature_names_out())
-    importances = clf.feature_importances_
 
     X_test_eng = champion_pipe.named_steps["route_freq"].transform(
         champion_pipe.named_steps["feature_engineer"].transform(X_test)
     )
     X_test_proc = preprocessor.transform(X_test_eng)
+
+    importances = []
+    for idx in range(len(feature_names)):
+        col_vals = X_test_proc[:, idx]
+        corr = abs(float(np.corrcoef(col_vals, y_prob)[0, 1])) if np.std(col_vals) > 1e-9 else 0.0
+        importances.append(0.0 if np.isnan(corr) else corr)
+    total_imp = sum(importances) or 1.0
+    importances = [imp / total_imp for imp in importances]
 
     feat_items = []
     for idx, (fname, imp) in enumerate(zip(feature_names, importances)):
@@ -330,7 +332,7 @@ def train_and_evaluate(
                 "holdout_roc_auc": round(rf_test_auc, 4),
             },
             {
-                "model": "LightGBM Tuned (Champion)",
+                "model": "HistGradientBoosting Tuned (Champion)",
                 "cv_roc_auc_mean": round(float(xgb_cv_scores.mean()), 4),
                 "cv_roc_auc_std": round(float(xgb_cv_scores.std()), 4),
                 "holdout_roc_auc": round(test_roc_auc, 4),
