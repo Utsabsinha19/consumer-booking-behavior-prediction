@@ -44,20 +44,34 @@ router = APIRouter()
 MAX_BATCH_ROWS = 50_000
 
 
-@router.get("/health", response_model=HealthResponse, tags=["System"])
-def health_check(service: BookingModelService = Depends(get_model_service)) -> HealthResponse:
-    """Verify API readiness and ML pipeline availability."""
-    return HealthResponse(
-        status="healthy",
-        model_loaded=service.is_loaded,
-        model_version=service.model_version,
-    )
+@router.get("/health", tags=["System"])
+def health_check() -> dict[str, Any]:
+    """Verify API readiness and ML pipeline availability without crashing on load errors."""
+    from backend.app.ml.pipeline import model_service
+
+    load_error: str | None = None
+    if not model_service.is_loaded:
+        try:
+            model_service.load()
+        except Exception as exc:  # noqa: BLE001
+            load_error = f"{type(exc).__name__}: {exc}"
+
+    return {
+        "status": "healthy" if model_service.is_loaded else "degraded",
+        "model_loaded": model_service.is_loaded,
+        "model_version": model_service.model_version,
+        "model_path_exists": model_service.model_path.exists(),
+        "metrics_path_exists": model_service.metrics_path.exists(),
+        "load_error": load_error,
+    }
 
 
 @router.get("/model/metrics", tags=["Analytics"])
-def get_model_metrics(service: BookingModelService = Depends(get_model_service)) -> dict[str, Any]:
+def get_model_metrics() -> dict[str, Any]:
     """Return cross-validated benchmarks, ROC/PR curves, threshold sweep, and feature importance."""
-    metrics = service.get_metrics()
+    from backend.app.ml.pipeline import model_service
+
+    metrics = model_service.get_metrics()
     if not metrics:
         raise HTTPException(status_code=404, detail="Model evaluation metrics not found.")
     return metrics
