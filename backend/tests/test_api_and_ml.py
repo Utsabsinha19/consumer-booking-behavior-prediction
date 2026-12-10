@@ -353,3 +353,32 @@ def test_v4_rbac_and_graceful_degradation(monkeypatch):
         resil = client.get("/api/v1/governance/resilience")
         assert resil.status_code == 200
         assert resil.json()["ha_sla_target"] == "99.95%"
+
+
+def test_v5_traceability_and_intervention_routing():
+    with TestClient(app) as client:
+        tr = client.get("/api/v1/governance/traceability")
+        assert tr.status_code == 200
+        data = tr.json()
+        assert data["total_requirements"] == 15
+        assert data["passed_count"] == 15
+
+        score = client.post(
+            "/v1/predictions/score",
+            json={
+                "tenant_id": "airline_v5",
+                "session_id": "sess_v5_01",
+                "customer_id": "cust_v5_01",
+                "search_context": {
+                    "origin_airport": "LHR",
+                    "destination_airport": "JFK",
+                    "departure_date": "2026-12-22T09:30:00Z",
+                    "passenger_count": 2,
+                    "trip_type": "round_trip",
+                    "sales_channel": "mobile_app",
+                },
+            },
+        )
+        assert score.status_code == 200
+        assert "recommended_intervention" in score.json()["result"]
+        assert "stance" in score.json()["result"]["recommended_intervention"]

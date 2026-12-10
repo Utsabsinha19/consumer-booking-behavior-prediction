@@ -49,6 +49,39 @@ def classify_saas_confidence_tier(probability: float) -> str:
     return "LOW_INTENT"
 
 
+def evaluate_commercial_intervention(probability: float, route_category: str = "Long-Haul") -> dict[str, str]:
+    """Map calibrated probability & route tier to v5.0 Stance-to-Intervention matrix."""
+    if probability > 0.80:
+        return {
+            "stance": "HIGH_VALUE_CART_ALERT",
+            "action": "dynamic_seat_discount_triggered",
+            "cost_tier": "real_time_operational",
+        }
+    if probability >= 0.78:
+        return {
+            "stance": "HIGH_PRECISION_YIELD_STANCE",
+            "action": "companion_fare_voucher_50_usd",
+            "cost_tier": "high_marginal_cost",
+        }
+    if 0.40 <= probability <= 0.65 and "long" in route_category.lower():
+        return {
+            "stance": "MID_FUNNEL_LONG_HAUL_RULE",
+            "action": "retargeting_email_15m",
+            "cost_tier": "low_marginal_cost",
+        }
+    if probability >= 0.42:
+        return {
+            "stance": "HIGH_RECALL_NUDGE_STANCE",
+            "action": "urgency_banner_low_inventory",
+            "cost_tier": "zero_marginal_cost",
+        }
+    return {
+        "stance": "ORGANIC_OBSERVATION",
+        "action": "no_intervention",
+        "cost_tier": "none",
+    }
+
+
 class BookingModelService:
     """Singleton-friendly inference wrapper around the serialized ML pipeline."""
 
@@ -271,6 +304,9 @@ class BookingModelService:
                 "binary_decision": int(prob >= threshold),
                 "confidence_tier": classify_saas_confidence_tier(prob),
                 "decision_threshold_applied": threshold,
+                "recommended_intervention": evaluate_commercial_intervention(
+                    prob, str(snapshot.get("flight_duration_category", "long"))
+                ),
                 "critical_path_ms": {
                     "hydration_ms": hydration_ms,
                     "scoring_ms": scoring_ms,

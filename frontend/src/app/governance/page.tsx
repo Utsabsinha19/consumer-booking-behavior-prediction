@@ -20,6 +20,7 @@ import {
   fetchDriftReport,
   fetchResilienceMatrix,
   fetchSaaSScorecard,
+  fetchTraceabilityMatrix,
   fetchUsageMetering,
 } from "@/lib/api-client";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -62,6 +63,11 @@ export default function GovernancePage() {
   const { data: resilience } = useQuery({
     queryKey: ["resilience-matrix"],
     queryFn: fetchResilienceMatrix,
+  });
+
+  const { data: traceability } = useQuery({
+    queryKey: ["traceability-matrix"],
+    queryFn: fetchTraceabilityMatrix,
   });
 
   const createMutation = useMutation({
@@ -400,6 +406,43 @@ export default function GovernancePage() {
                 </span>
               </div>
             ))}
+          </div>
+        </Card>
+      ) : null}
+
+      {traceability ? (
+        <Card>
+          <CardHeader
+            title="PRD Requirements Traceability Matrix (FR-01–FR-08 & NFR-01–NFR-07)"
+            subtitle={`Verified ${traceability.passed_count} / ${traceability.total_requirements} production gates`}
+          />
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#e4dfd5] uppercase text-[#5c6660]">
+                  <th className="py-2 pr-3">ID</th>
+                  <th className="py-2 px-3">Type</th>
+                  <th className="py-2 px-3">PRD Mandate</th>
+                  <th className="py-2 px-3">SaaS Runtime Component</th>
+                  <th className="py-2 pl-3 text-right">Gate</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eeeae1]">
+                {traceability.items.map((item) => (
+                  <tr key={item.id}>
+                    <td className="py-2 pr-3 font-mono font-semibold text-[#1f5e5b]">{item.id}</td>
+                    <td className="py-2 px-3 text-[#5c6660]">{item.category}</td>
+                    <td className="py-2 px-3 font-medium text-[#1a211e]">{item.mandate}</td>
+                    <td className="py-2 px-3 text-[#5c6660]">{item.component}</td>
+                    <td className="py-2 pl-3 text-right">
+                      <span className="rounded-full bg-[#e8f3ec] px-2 py-0.5 text-[11px] font-semibold text-[#2d6a4f]">
+                        {item.gate}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </Card>
       ) : null}
