@@ -6,6 +6,7 @@ and serves sub-25ms single-record predictions, TreeSHAP attributions, and batch 
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import time
@@ -80,6 +81,12 @@ def evaluate_commercial_intervention(probability: float, route_category: str = "
         "action": "no_intervention",
         "cost_tier": "none",
     }
+
+
+def assign_ab_cohort(session_id: str, experiment_id: str = "ab_campaign_v6") -> str:
+    """Deterministically assign session to TREATMENT or CONTROL (50/50) for lift testing."""
+    digest = hashlib.sha256(f"{experiment_id}:{session_id}".encode("utf-8")).hexdigest()
+    return "TREATMENT" if int(digest[:8], 16) % 2 == 0 else "CONTROL"
 
 
 class BookingModelService:
@@ -293,6 +300,11 @@ class BookingModelService:
         snapshot["degraded_hydration"] = degraded_hydration
         latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
 
+        intervention = evaluate_commercial_intervention(
+            prob, str(snapshot.get("flight_duration_category", "long"))
+        )
+        cohort = assign_ab_cohort(payload["session_id"])
+
         return {
             "prediction_id": f"pred_{uuid.uuid4().hex[:12].upper()}",
             "tenant_id": payload["tenant_id"],
@@ -304,9 +316,12 @@ class BookingModelService:
                 "binary_decision": int(prob >= threshold),
                 "confidence_tier": classify_saas_confidence_tier(prob),
                 "decision_threshold_applied": threshold,
-                "recommended_intervention": evaluate_commercial_intervention(
-                    prob, str(snapshot.get("flight_duration_category", "long"))
-                ),
+                "recommended_intervention": intervention,
+                "experiment": {
+                    "experiment_id": "ab_campaign_v6",
+                    "cohort": cohort,
+                    "intervention_applied": cohort == "TREATMENT" and intervention["action"] != "no_intervention",
+                },
                 "critical_path_ms": {
                     "hydration_ms": hydration_ms,
                     "scoring_ms": scoring_ms,

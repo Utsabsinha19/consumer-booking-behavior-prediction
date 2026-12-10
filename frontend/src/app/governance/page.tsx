@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import {
   createCampaignRule,
+  fetchAbExperimentSummary,
   fetchCampaignRules,
   fetchDriftReport,
   fetchResilienceMatrix,
@@ -68,6 +69,11 @@ export default function GovernancePage() {
   const { data: traceability } = useQuery({
     queryKey: ["traceability-matrix"],
     queryFn: fetchTraceabilityMatrix,
+  });
+
+  const { data: abSummary } = useQuery({
+    queryKey: ["ab-experiment", tenantId],
+    queryFn: () => fetchAbExperimentSummary(tenantId),
   });
 
   const createMutation = useMutation({
@@ -406,6 +412,37 @@ export default function GovernancePage() {
                 </span>
               </div>
             ))}
+          </div>
+        </Card>
+      ) : null}
+
+      {abSummary ? (
+        <Card>
+          <CardHeader
+            title={`Controlled A/B Campaign Lift Experiment (${abSummary.experiment_id})`}
+            subtitle={`Deterministic 50/50 Treatment vs. Control cohort split for ${abSummary.tenant_id}`}
+          />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4 text-xs">
+            <div className="rounded-xl border border-[#c4decb] bg-[#e8f3ec] p-3.5">
+              <span className="text-[#2d6a4f]">Treatment Sessions</span>
+              <p className="mt-1 text-xl font-bold text-[#2d6a4f]">{abSummary.treatment_count}</p>
+            </div>
+            <div className="rounded-xl border border-[#e4dfd5] bg-[#f7f4ed] p-3.5">
+              <span className="text-[#5c6660]">Control Holdout Sessions</span>
+              <p className="mt-1 text-xl font-bold text-[#1a211e]">{abSummary.control_count}</p>
+            </div>
+            <div className="rounded-xl border border-[#e4dfd5] bg-[#f7f4ed] p-3.5">
+              <span className="text-[#5c6660]">Treatment Mean Prob</span>
+              <p className="mt-1 font-mono text-xl font-bold text-[#1f5e5b]">
+                {(abSummary.treatment_mean_prob * 100).toFixed(1)}%
+              </p>
+            </div>
+            <div className="rounded-xl border border-[#e4dfd5] bg-[#f7f4ed] p-3.5">
+              <span className="text-[#5c6660]">Control Mean Prob</span>
+              <p className="mt-1 font-mono text-xl font-bold text-[#5c6660]">
+                {(abSummary.control_mean_prob * 100).toFixed(1)}%
+              </p>
+            </div>
           </div>
         </Card>
       ) : null}

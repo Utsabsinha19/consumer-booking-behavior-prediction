@@ -306,6 +306,54 @@ def get_prd_traceability_matrix() -> dict[str, Any]:
     return {"total_requirements": len(items), "passed_count": sum(1 for i in items if i["gate"] == "PASSED"), "items": items}
 
 
+@router.get("/experiments/summary", tags=["Experimentation"])
+def get_ab_experiment_summary(
+    tenant_id: str = Query(default="airline_default_prod"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Summarize deterministic A/B Treatment vs. Control cohorts for campaign lift validation."""
+    from backend.app.ml.pipeline import assign_ab_cohort
+
+    rows = (
+        db.query(PredictionAuditLog)
+        .filter(PredictionAuditLog.tenant_id == tenant_id)
+        .order_by(PredictionAuditLog.created_at.desc())
+        .limit(500)
+        .all()
+    )
+    treatment_probs: list[float] = []
+    control_probs: list[float] = []
+    for r in rows:
+        cohort = assign_ab_cohort(r.session_id or str(r.id))
+        if cohort == "TREATMENT":
+            treatment_probs.append(float(r.booking_probability))
+        else:
+            control_probs.append(float(r.booking_probability))
+
+    return {
+        "experiment_id": "ab_campaign_v6",
+        "tenant_id": tenant_id,
+        "treatment_count": len(treatment_probs),
+        "control_count": len(control_probs),
+        "treatment_mean_prob": round(sum(treatment_probs) / len(treatment_probs), 4) if treatment_probs else 0.0,
+        "control_mean_prob": round(sum(control_probs) / len(control_probs), 4) if control_probs else 0.0,
+    }
+
+
+@router.get("/governance/bottlenecks", tags=["Governance"])
+def get_bottleneck_alignment() -> dict[str, Any]:
+    """Return the 5 commercial airline bottlenecks mapped to v6.0 platform levers."""
+    return {
+        "items": [
+            {"bottleneck": "Inefficient Marketing Resource Allocation", "lever": "Calibrated scoring + 50k batch + A/B lift experiments", "owner": "Airline Marketing Teams"},
+            {"bottleneck": "Delayed Identification of High-Intent Customers", "lever": "Sub-25ms scoring + SSE Live Conversion Radar (>80% carts)", "owner": "Revenue Management Analysts"},
+            {"bottleneck": "Obscured Behavioral Dynamics", "lever": "18-feature hydration (FE-01..15 + RT-01..03) + TreeSHAP", "owner": "Data Scientists & MLOps"},
+            {"bottleneck": "Rigid Promotional Discounting", "lever": "Dual-Stance routing (0.78 Yield vs 0.42 Nudge)", "owner": "Revenue Management & Marketing"},
+            {"bottleneck": "Forecasting & Conversion Volatility", "lever": "RT-01/RT-02 velocity indices + Web Worker Sandbox", "owner": "Commercial Strategy Leaders"},
+        ]
+    }
+
+
 @router.get("/telemetry/drift", tags=["MLOps Telemetry"])
 def get_drift_telemetry(
     tenant_id: str = Query(default="airline_default_prod"),

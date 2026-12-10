@@ -382,3 +382,35 @@ def test_v5_traceability_and_intervention_routing():
         assert score.status_code == 200
         assert "recommended_intervention" in score.json()["result"]
         assert "stance" in score.json()["result"]["recommended_intervention"]
+
+
+def test_v6_ab_experimentation_and_bottlenecks():
+    with TestClient(app) as client:
+        score = client.post(
+            "/v1/predictions/score",
+            json={
+                "tenant_id": "airline_v6",
+                "session_id": "sess_v6_ab_1",
+                "customer_id": "cust_v6_1",
+                "search_context": {
+                    "origin_airport": "LHR",
+                    "destination_airport": "JFK",
+                    "departure_date": "2026-12-24T09:30:00Z",
+                    "passenger_count": 2,
+                    "trip_type": "round_trip",
+                    "sales_channel": "mobile_app",
+                },
+            },
+        )
+        assert score.status_code == 200
+        exp = score.json()["result"]["experiment"]
+        assert exp["experiment_id"] == "ab_campaign_v6"
+        assert exp["cohort"] in ("TREATMENT", "CONTROL")
+
+        ab = client.get("/api/v1/experiments/summary?tenant_id=airline_v6")
+        assert ab.status_code == 200
+        assert ab.json()["treatment_count"] + ab.json()["control_count"] >= 1
+
+        bn = client.get("/api/v1/governance/bottlenecks")
+        assert bn.status_code == 200
+        assert len(bn.json()["items"]) == 5

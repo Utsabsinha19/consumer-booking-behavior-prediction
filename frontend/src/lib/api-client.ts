@@ -142,6 +142,21 @@ export async function fetchTraceabilityMatrix(): Promise<{
   return handleResponse(res);
 }
 
+export async function fetchAbExperimentSummary(tenantId = "airline_default_prod"): Promise<{
+  experiment_id: string;
+  tenant_id: string;
+  treatment_count: number;
+  control_count: number;
+  treatment_mean_prob: number;
+  control_mean_prob: number;
+}> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/v1/experiments/summary?tenant_id=${encodeURIComponent(tenantId)}`,
+    { cache: "no-store" }
+  );
+  return handleResponse(res);
+}
+
 export function getLiveRadarUrl(tenantId = "airline_default_prod"): string {
   return `${getApiBaseUrl()}/api/v1/telemetry/live-radar?tenant_id=${encodeURIComponent(tenantId)}&max_events=50`;
 }
