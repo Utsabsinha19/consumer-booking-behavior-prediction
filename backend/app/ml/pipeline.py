@@ -222,10 +222,42 @@ class BookingModelService:
         }
 
         df = pd.DataFrame([row])
+
+        # Stage 2: Online Feature Hydration with graceful degradation (Section 7.3)
+        t_hyd_start = time.perf_counter()
+        degraded_hydration = False
+        try:
+            rt_features = online_feature_store.get_session_features(
+                payload["tenant_id"], payload["session_id"]
+            )
+        except Exception:  # noqa: BLE001
+            degraded_hydration = True
+            rt_features = {
+                "session_search_velocity": 1,
+                "route_price_sensitivity_index": 1.0,
+                "ancillary_engagement_score": 0,
+            }
+        hydration_ms = round((time.perf_counter() - t_hyd_start) * 1000.0, 2)
+
+        # Stage 4: Calibrated Model Scoring
+        t_score_start = time.perf_counter()
         prob = float(self._pipeline.predict_proba(df)[0, 1])
-        base_prob, shap_items, snapshot = self._compute_treeshap(df)
-        rt_features = online_feature_store.get_session_features(payload["tenant_id"], payload["session_id"])
+        scoring_ms = round((time.perf_counter() - t_score_start) * 1000.0, 2)
+
+        # Stage 5: Local Explainability with graceful degradation
+        t_exp_start = time.perf_counter()
+        explainability_degraded = False
+        try:
+            base_prob, shap_items, snapshot = self._compute_treeshap(df)
+        except Exception:  # noqa: BLE001
+            explainability_degraded = True
+            base_prob = round(float(self._metrics.get("dataset_summary", {}).get("positive_rate", 0.152)), 4)
+            shap_items = []
+            snapshot = {}
+        explainability_ms = round((time.perf_counter() - t_exp_start) * 1000.0, 2)
+
         snapshot.update(rt_features)
+        snapshot["degraded_hydration"] = degraded_hydration
         latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
 
         return {
@@ -239,10 +271,16 @@ class BookingModelService:
                 "binary_decision": int(prob >= threshold),
                 "confidence_tier": classify_saas_confidence_tier(prob),
                 "decision_threshold_applied": threshold,
+                "critical_path_ms": {
+                    "hydration_ms": hydration_ms,
+                    "scoring_ms": scoring_ms,
+                    "explainability_ms": explainability_ms,
+                },
             },
             "feature_snapshot": snapshot,
             "explainability": {
                 "base_value": base_prob,
+                "degraded": explainability_degraded,
                 "top_contributing_features": shap_items if include_shap else [],
             },
         }

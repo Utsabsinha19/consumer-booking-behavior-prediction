@@ -289,3 +289,67 @@ def test_v3_dual_routes_and_scorecard():
         assert data["max_score"] == 1000
         assert len(data["dimensions"]) == 10
         assert data["total_score"] == 1000
+
+
+def test_v4_rbac_and_graceful_degradation(monkeypatch):
+    from backend.app.ml.feature_store import online_feature_store
+
+    with TestClient(app) as client:
+        # 1. RBAC: Executive Viewer cannot create campaign rules (403)
+        denied = client.post(
+            "/api/v1/campaigns/rules",
+            headers={"X-Tenant-ID": "airline_v4", "X-Role": "Executive Viewer"},
+            json={
+                "name": "Unauthorized Rule",
+                "min_probability": 0.5,
+                "max_probability": 0.9,
+                "route_category": "ANY",
+                "action_type": "retargeting_email_15m",
+            },
+        )
+        assert denied.status_code == 403
+
+        # 2. RBAC: Marketing Operator IS authorized (201)
+        allowed = client.post(
+            "/api/v1/campaigns/rules",
+            headers={"X-Tenant-ID": "airline_v4", "X-Role": "Marketing Operator"},
+            json={
+                "name": "Authorized Marketing Rule",
+                "min_probability": 0.5,
+                "max_probability": 0.9,
+                "route_category": "ANY",
+                "action_type": "retargeting_email_15m",
+            },
+        )
+        assert allowed.status_code == 201
+
+        # 3. Graceful Degradation: simulate feature store failure -> scoring still returns 200 OK
+        def _boom(*_args, **_kwargs):
+            raise RuntimeError("Simulated Redis cluster timeout")
+
+        monkeypatch.setattr(online_feature_store, "get_session_features", _boom)
+        res = client.post(
+            "/v1/predictions/score",
+            json={
+                "tenant_id": "airline_v4",
+                "session_id": "sess_degraded",
+                "customer_id": "cust_degraded",
+                "search_context": {
+                    "origin_airport": "LHR",
+                    "destination_airport": "JFK",
+                    "departure_date": "2026-12-20T09:30:00Z",
+                    "passenger_count": 2,
+                    "trip_type": "round_trip",
+                    "sales_channel": "mobile_app",
+                },
+            },
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["feature_snapshot"]["degraded_hydration"] is True
+        assert "critical_path_ms" in body["result"]
+
+        # 4. Resilience matrix endpoint
+        resil = client.get("/api/v1/governance/resilience")
+        assert resil.status_code == 200
+        assert resil.json()["ha_sla_target"] == "99.95%"

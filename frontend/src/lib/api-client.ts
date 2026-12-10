@@ -106,17 +106,29 @@ export async function createCampaignRule(
     action_type: string;
     webhook_url: string;
   },
-  tenantId = "airline_default_prod"
+  tenantId = "airline_default_prod",
+  role = "Administrator"
 ): Promise<CampaignRule> {
   const res = await fetch(`${getApiBaseUrl()}/api/v1/campaigns/rules`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "X-Tenant-ID": tenantId,
+      "X-Role": role,
     },
     body: JSON.stringify(payload),
   });
   return handleResponse<CampaignRule>(res);
+}
+
+export async function fetchResilienceMatrix(): Promise<{
+  ha_sla_target: string;
+  degradation_protocols: Array<{ scenario: string; action: string; status: string }>;
+}> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/governance/resilience`, {
+    cache: "no-store",
+  });
+  return handleResponse(res);
 }
 
 export function getLiveRadarUrl(tenantId = "airline_default_prod"): string {

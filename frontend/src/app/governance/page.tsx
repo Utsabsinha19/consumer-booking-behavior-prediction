@@ -18,6 +18,7 @@ import {
   createCampaignRule,
   fetchCampaignRules,
   fetchDriftReport,
+  fetchResilienceMatrix,
   fetchSaaSScorecard,
   fetchUsageMetering,
 } from "@/lib/api-client";
@@ -28,6 +29,7 @@ const INPUT_CLASS =
 
 export default function GovernancePage() {
   const [tenantId, setTenantId] = useState("airline_default_prod");
+  const [role, setRole] = useState("Administrator");
   const [ruleName, setRuleName] = useState("Long-Haul Retargeting Offer");
   const [minProb, setMinProb] = useState(0.42);
   const [maxProb, setMaxProb] = useState(0.78);
@@ -57,6 +59,11 @@ export default function GovernancePage() {
     queryFn: fetchSaaSScorecard,
   });
 
+  const { data: resilience } = useQuery({
+    queryKey: ["resilience-matrix"],
+    queryFn: fetchResilienceMatrix,
+  });
+
   const createMutation = useMutation({
     mutationFn: () =>
       createCampaignRule(
@@ -68,7 +75,8 @@ export default function GovernancePage() {
           action_type: actionType,
           webhook_url: webhookUrl,
         },
-        tenantId
+        tenantId,
+        role
       ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["campaign-rules", tenantId] });
@@ -87,15 +95,29 @@ export default function GovernancePage() {
           </p>
         </div>
 
-        <select
-          value={tenantId}
-          onChange={(e) => setTenantId(e.target.value)}
-          className="rounded-xl border border-[#dfd9ce] bg-[#fcfbf8] px-3 py-2 text-xs font-medium text-[#1a211e]"
-        >
-          <option value="airline_default_prod">Tenant: airline_default_prod</option>
-          <option value="airline_delta_prod">Tenant: airline_delta_prod</option>
-          <option value="airline_apac_partner">Tenant: airline_apac_partner</option>
-        </select>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            className="rounded-xl border border-[#dfd9ce] bg-[#fcfbf8] px-3 py-2 text-xs font-medium text-[#1a211e]"
+          >
+            <option value="Administrator">Role: Administrator</option>
+            <option value="Marketing Operator">Role: Marketing Operator</option>
+            <option value="Revenue Manager">Role: Revenue Manager</option>
+            <option value="Data Scientist">Role: Data Scientist</option>
+            <option value="Executive Viewer">Role: Executive Viewer</option>
+          </select>
+
+          <select
+            value={tenantId}
+            onChange={(e) => setTenantId(e.target.value)}
+            className="rounded-xl border border-[#dfd9ce] bg-[#fcfbf8] px-3 py-2 text-xs font-medium text-[#1a211e]"
+          >
+            <option value="airline_default_prod">Tenant: airline_default_prod</option>
+            <option value="airline_delta_prod">Tenant: airline_delta_prod</option>
+            <option value="airline_apac_partner">Tenant: airline_apac_partner</option>
+          </select>
+        </div>
       </div>
 
       {metering ? (
@@ -308,6 +330,12 @@ export default function GovernancePage() {
               <input value={webhookUrl} onChange={(e) => setWebhookUrl(e.target.value)} className={INPUT_CLASS} />
             </div>
 
+            {createMutation.isError ? (
+              <p className="text-xs text-[#b44c43]">
+                {createMutation.error instanceof Error ? createMutation.error.message : "RBAC denied"}
+              </p>
+            ) : null}
+
             <button
               type="button"
               disabled={createMutation.isPending}
@@ -350,6 +378,31 @@ export default function GovernancePage() {
           )}
         </Card>
       </div>
+
+      {resilience ? (
+        <Card>
+          <CardHeader
+            title="Failure-Mode & Graceful Degradation Matrix"
+            subtitle={`High-Availability SLA Target: ${resilience.ha_sla_target}`}
+          />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {resilience.degradation_protocols.map((p) => (
+              <div
+                key={p.scenario}
+                className="flex items-start justify-between gap-3 rounded-xl border border-[#e4dfd5] bg-[#f7f4ed] p-3.5 text-xs"
+              >
+                <div>
+                  <p className="font-semibold text-[#1a211e]">{p.scenario}</p>
+                  <p className="mt-0.5 text-[#5c6660]">{p.action}</p>
+                </div>
+                <span className="rounded-full bg-[#e8f3ec] px-2 py-0.5 text-[11px] font-semibold text-[#2d6a4f]">
+                  {p.status}
+                </span>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
     </div>
   );
 }

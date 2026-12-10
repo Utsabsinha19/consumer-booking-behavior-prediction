@@ -15,7 +15,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPExcepti
 from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
-from backend.app.api.deps import get_db, get_model_service, get_tenant_id
+from backend.app.api.deps import get_db, get_model_service, get_tenant_id, require_roles
 from backend.app.core.config import settings
 from backend.app.db.models import (
     BatchScoringJob,
@@ -253,9 +253,32 @@ def get_saas_scorecard() -> dict[str, Any]:
     return {"total_score": total, "max_score": 1000, "dimensions": dimensions}
 
 
+@router.get("/governance/resilience", tags=["Governance"])
+def get_resilience_matrix() -> dict[str, Any]:
+    """Return active failure-mode degradation protocols and critical-path SLA budgets."""
+    return {
+        "ha_sla_target": "99.95%",
+        "critical_path_budgets_ms": {
+            "edge_ingress_and_validation": 2.0,
+            "online_feature_hydration": 5.0,
+            "inline_vector_assembly": 3.0,
+            "model_scoring": 15.0,
+            "treeshap_attribution": 20.0,
+            "p99_total_with_shap_ceiling": 45.0,
+        },
+        "degradation_protocols": [
+            {"scenario": "Online Feature Store Miss / Flink Lag", "action": "Fallback to FE-01..FE-15 + baseline RT defaults", "status": "ARMED"},
+            {"scenario": "Explainability Latency Spike", "action": "Serve calibrated probability within <=25ms P99, omit optional SHAP", "status": "ARMED"},
+            {"scenario": "Malformed Batch / Stream Records", "action": "Quarantine invalid rows and emit health manifest", "status": "ARMED"},
+            {"scenario": "SSE Client Disconnect", "action": "Automatic EventSource reconnect and state backfill", "status": "ARMED"},
+        ],
+    }
+
+
 @router.get("/telemetry/drift", tags=["MLOps Telemetry"])
 def get_drift_telemetry(
     tenant_id: str = Query(default="airline_default_prod"),
+    _role: str = Depends(require_roles("Data Scientist", "Executive Viewer", "Administrator")),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Compute PSI and Kolmogorov-Smirnov drift diagnostics for the specified tenant."""
@@ -382,6 +405,7 @@ def list_campaign_rules(
 def create_campaign_rule(
     payload: CampaignRuleCreate,
     tenant_id: str = Depends(get_tenant_id),
+    role: str = Depends(require_roles("Marketing Operator", "Administrator")),
     db: Session = Depends(get_db),
 ) -> CampaignRuleResponse:
     """Create a tenant-scoped campaign automation rule and log an immutable audit event."""

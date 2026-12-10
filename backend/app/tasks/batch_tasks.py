@@ -29,10 +29,23 @@ def execute_batch_scoring(job_id: str, threshold: float = 0.50) -> dict:
         input_path = Path(job.input_path)
         df = pd.read_csv(input_path)
 
+        # Quarantine malformed / out-of-range rows without halting valid records (Section 7.3)
+        valid_mask = pd.Series(True, index=df.index)
+        if "flight_duration" in df.columns:
+            valid_mask &= pd.to_numeric(df["flight_duration"], errors="coerce").fillna(1.0).between(0.5, 20.0)
+        if "num_passengers" in df.columns:
+            valid_mask &= pd.to_numeric(df["num_passengers"], errors="coerce").fillna(1).between(1, 9)
+        if "purchase_lead" in df.columns:
+            valid_mask &= pd.to_numeric(df["purchase_lead"], errors="coerce").fillna(0).between(0, 730)
+
+        clean_df = df.loc[valid_mask].copy()
+        if clean_df.empty:
+            raise ValueError("All rows failed schema validation and were quarantined.")
+
         if not model_service.is_loaded:
             model_service.load()
 
-        scored_df = model_service.predict_batch(df, threshold=threshold)
+        scored_df = model_service.predict_batch(clean_df, threshold=threshold)
 
         output_path = settings.BATCH_DIR / f"{job_id}_scored.csv"
         scored_df.to_csv(output_path, index=False)
