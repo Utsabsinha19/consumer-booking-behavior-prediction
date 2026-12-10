@@ -5,6 +5,7 @@ import { Activity, Award, Database, TrendingUp } from "lucide-react";
 import { fetchModelMetrics } from "@/lib/api-client";
 import { Card, CardHeader } from "@/components/ui/card";
 import { PerformanceCharts } from "@/components/charts/performance-charts";
+import { HeroSection } from "@/components/hero/hero-section";
 
 export default function OverviewPage() {
   const { data: metrics, isLoading, error } = useQuery({
@@ -34,6 +35,8 @@ export default function OverviewPage() {
 
   return (
     <div className="space-y-8">
+      <HeroSection />
+
       <div>
         <h2 className="text-2xl font-bold tracking-tight text-[#1a211e]">
           Model Performance & Governance Overview
