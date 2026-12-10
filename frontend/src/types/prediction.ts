@@ -170,3 +170,10 @@ export interface DriftWarningEvent {
   status: string;
   recommended_action: string;
 }
+
+export interface UsageMeteringResponse {
+  tenant_id: string;
+  total_metered_units: number;
+  breakdown: Record<string, number>;
+  avg_latency_ms: number;
+}

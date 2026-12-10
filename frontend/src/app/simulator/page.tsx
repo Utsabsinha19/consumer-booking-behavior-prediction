@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { ArrowDownRight, ArrowUpRight, Loader2, Sparkles } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Cpu, Loader2, Sparkles } from "lucide-react";
 import { predictSingleBooking } from "@/lib/api-client";
+import { runCounterfactualWorker, type CounterfactualOutput } from "@/lib/counterfactual-worker";
 import { Card, CardHeader } from "@/components/ui/card";
 import { ProbabilityGauge } from "@/components/charts/probability-gauge";
 import type { SinglePredictionResponse } from "@/types/prediction";
@@ -35,6 +36,7 @@ const INPUT_CLASS =
 
 export default function SimulatorPage() {
   const [result, setResult] = useState<SinglePredictionResponse | null>(null);
+  const [counterfactual, setCounterfactual] = useState<CounterfactualOutput | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -62,6 +64,23 @@ export default function SimulatorPage() {
   const purchaseLead = watch("purchase_lead");
   const flightDuration = watch("flight_duration");
   const numPassengers = watch("num_passengers");
+  const salesChannel = watch("sales_channel");
+  const extraBag = watch("wants_extra_baggage");
+  const prefSeat = watch("wants_preferred_seat");
+  const meals = watch("wants_in_flight_meals");
+  const threshold = watch("threshold");
+
+  useEffect(() => {
+    runCounterfactualWorker({
+      purchase_lead: purchaseLead,
+      flight_duration: flightDuration,
+      num_passengers: numPassengers,
+      sales_channel: salesChannel,
+      wants_extra_baggage: extraBag,
+      wants_preferred_seat: prefSeat,
+      wants_in_flight_meals: meals,
+    }).then(setCounterfactual);
+  }, [purchaseLead, flightDuration, numPassengers, salesChannel, extraBag, prefSeat, meals]);
 
   const onSubmit = async (values: SimulatorFormValues) => {
     setIsSubmitting(true);
@@ -220,6 +239,46 @@ export default function SimulatorPage() {
                 </label>
               ))}
             </div>
+
+            <div className="rounded-xl border border-[#e4dfd5] bg-[#f4f1ea] p-3.5">
+              <div className="mb-2 flex items-center justify-between text-xs font-medium text-[#5c6660]">
+                <span>Commercial Decision Stance</span>
+                <span className="font-mono font-semibold text-[#1f5e5b]">Cutoff: {threshold.toFixed(2)}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                {[
+                  { label: "High-Recall (0.42)", val: 0.42 },
+                  { label: "Balanced (0.50)", val: 0.50 },
+                  { label: "High-Precision (0.78)", val: 0.78 },
+                ].map((s) => (
+                  <button
+                    key={s.label}
+                    type="button"
+                    onClick={() => setValue("threshold", s.val)}
+                    className={`rounded-lg border px-2.5 py-1.5 font-medium transition ${
+                      Math.abs(threshold - s.val) < 0.01
+                        ? "border-[#1f5e5b] bg-[#1f5e5b] text-[#fcfbf8]"
+                        : "border-[#dfd9ce] bg-[#fcfbf8] text-[#5c6660] hover:text-[#1a211e]"
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {counterfactual ? (
+              <div className="flex items-center justify-between rounded-xl border border-[#c3dad8] bg-[#e9f2f1] px-3.5 py-2.5 text-xs text-[#1f5e5b]">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <Cpu className="h-3.5 w-3.5" />
+                  Web Worker Counterfactual Preview
+                </span>
+                <span className="font-mono font-semibold">
+                  Est. {(counterfactual.estimated_probability * 100).toFixed(1)}% (Ancillary Lift: +
+                  {counterfactual.ancillary_lift_pct.toFixed(1)}%)
+                </span>
+              </div>
+            ) : null}
 
             {errorMsg ? <p className="text-xs text-[#b44c43]">{errorMsg}</p> : null}
 

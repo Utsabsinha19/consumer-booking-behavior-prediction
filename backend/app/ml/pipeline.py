@@ -18,7 +18,14 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from backend.app.ml.feature_store import online_feature_store
 from backend.app.ml.features import RAW_INPUT_COLUMNS
+
+STANCE_THRESHOLDS = {
+    "HIGH_PRECISION": 0.78,
+    "BALANCED": 0.50,
+    "HIGH_RECALL": 0.42,
+}
 
 DEFAULT_MODEL_PATH = Path(__file__).resolve().parent / "artifacts" / "booking_model_v1.joblib"
 DEFAULT_METRICS_PATH = Path(__file__).resolve().parent / "artifacts" / "model_metrics.json"
@@ -164,7 +171,11 @@ class BookingModelService:
 
         ctx = payload["search_context"]
         opts = payload.get("client_options", {})
-        threshold = float(opts.get("decision_threshold", 0.50))
+        stance = opts.get("commercial_stance")
+        if stance in STANCE_THRESHOLDS:
+            threshold = STANCE_THRESHOLDS[stance]
+        else:
+            threshold = float(opts.get("decision_threshold", 0.50))
         include_shap = bool(opts.get("include_shap_explanations", True))
 
         dep_dt = pd.to_datetime(ctx["departure_date"], utc=True)
@@ -213,6 +224,8 @@ class BookingModelService:
         df = pd.DataFrame([row])
         prob = float(self._pipeline.predict_proba(df)[0, 1])
         base_prob, shap_items, snapshot = self._compute_treeshap(df)
+        rt_features = online_feature_store.get_session_features(payload["tenant_id"], payload["session_id"])
+        snapshot.update(rt_features)
         latency_ms = round((time.perf_counter() - start) * 1000.0, 2)
 
         return {

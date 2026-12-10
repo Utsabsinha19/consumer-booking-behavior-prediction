@@ -198,3 +198,58 @@ def test_saas_scoring_treeshap_and_tenant_isolation():
         )
         assert other_tenant_rules.status_code == 200
         assert len(other_tenant_rules.json()) == 0
+
+
+def test_v2_feature_hydration_stance_and_metering():
+    with TestClient(app) as client:
+        # 1. Ingest two FlightSearchEvents for session
+        for clicks in (1, 2):
+            ev = client.post(
+                "/api/v1/events/search",
+                json={
+                    "tenant_id": "airline_v2_test",
+                    "session_id": "sess_v2_001",
+                    "customer_id": "cust_v2_99",
+                    "route": "LHRJFK",
+                    "viewed_fare_usd": 612.0,
+                    "ancillary_clicks": clicks,
+                },
+            )
+            assert ev.status_code == 200
+            assert ev.json()["status"] == "HYDRATED"
+
+        # 2. Score with HIGH_PRECISION stance (0.78) and verify hydrated RT-01..RT-03
+        score_resp = client.post(
+            "/api/v1/predictions/score",
+            json={
+                "tenant_id": "airline_v2_test",
+                "session_id": "sess_v2_001",
+                "customer_id": "cust_v2_99",
+                "search_context": {
+                    "origin_airport": "LHR",
+                    "destination_airport": "JFK",
+                    "departure_date": "2026-12-18T09:30:00Z",
+                    "passenger_count": 2,
+                    "trip_type": "round_trip",
+                    "sales_channel": "mobile_app",
+                },
+                "client_options": {
+                    "include_shap_explanations": True,
+                    "commercial_stance": "HIGH_PRECISION",
+                },
+            },
+        )
+        assert score_resp.status_code == 200
+        body = score_resp.json()
+        assert body["result"]["decision_threshold_applied"] == 0.78
+        assert body["feature_snapshot"]["session_search_velocity"] == 2
+        assert body["feature_snapshot"]["ancillary_engagement_score"] == 3
+        assert body["feature_snapshot"]["route_price_sensitivity_index"] == 0.9
+
+        # 3. Verify usage metering endpoint
+        usage = client.get("/api/v1/metering/usage?tenant_id=airline_v2_test")
+        assert usage.status_code == 200
+        u = usage.json()
+        assert u["total_metered_units"] == 3
+        assert u["breakdown"]["SEARCH_EVENT"] == 2
+        assert u["breakdown"]["SINGLE_SCORE"] == 1

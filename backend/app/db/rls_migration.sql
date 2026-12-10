@@ -5,6 +5,10 @@ ALTER TABLE prediction_audit_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE batch_scoring_jobs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE campaign_rules ENABLE ROW LEVEL SECURITY;
 ALTER TABLE immutable_audit_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE usage_metering_events ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY tenant_isolation_usage_metering ON usage_metering_events
+    USING (tenant_id = current_setting('app.current_tenant_id', true));
 
 CREATE POLICY tenant_isolation_predictions ON prediction_audit_logs
     USING (tenant_id = current_setting('app.current_tenant_id', true));

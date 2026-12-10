@@ -105,6 +105,21 @@ class ImmutableAuditEvent(Base):
         return hashlib.sha256(raw).hexdigest()
 
 
+class UsageMeteringEvent(Base):
+    """Commercial metering telemetry for API calls, batch rows, and search events."""
+
+    __tablename__ = "usage_metering_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[str] = mapped_column(String(64), default="airline_default_prod", index=True)
+    event_type: Mapped[str] = mapped_column(String(32), index=True)
+    units: Mapped[int] = mapped_column(Integer, default=1)
+    latency_ms: Mapped[float] = mapped_column(Float, default=0.0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
 def init_db() -> None:
     """Create database tables if they do not exist."""
     Base.metadata.create_all(bind=engine)

@@ -6,6 +6,7 @@ import type {
   ModelMetricsResponse,
   SinglePredictionRequest,
   SinglePredictionResponse,
+  UsageMeteringResponse,
 } from "@/types/prediction";
 
 function getApiBaseUrl(): string {
@@ -119,4 +120,14 @@ export async function createCampaignRule(
 
 export function getLiveRadarUrl(tenantId = "airline_default_prod"): string {
   return `${getApiBaseUrl()}/api/v1/telemetry/live-radar?tenant_id=${encodeURIComponent(tenantId)}&max_events=50`;
+}
+
+export async function fetchUsageMetering(
+  tenantId = "airline_default_prod"
+): Promise<UsageMeteringResponse> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/v1/metering/usage?tenant_id=${encodeURIComponent(tenantId)}`,
+    { cache: "no-store" }
+  );
+  return handleResponse<UsageMeteringResponse>(res);
 }

@@ -23,9 +23,11 @@ from imblearn.pipeline import Pipeline as ImbPipeline
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import HistGradientBoostingClassifier, RandomForestClassifier
 from sklearn.impute import SimpleImputer
+from sklearn.isotonic import IsotonicRegression
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     average_precision_score,
+    brier_score_loss,
     confusion_matrix,
     f1_score,
     precision_recall_curve,
@@ -43,12 +45,13 @@ from backend.app.ml.features import (
     ENGINEERED_CATEGORICAL_FEATURES,
     ENGINEERED_NUMERIC_FEATURES,
     BookingFeatureEngineer,
+    IsotonicCalibratedClassifier,
     RouteFrequencyEncoder,
     hash_customer_id,
 )
 
 RANDOM_STATE = 42
-MODEL_VERSION = "v1.0.0-hgb"
+MODEL_VERSION = "v2.0.0-hgb-iso"
 
 REQUIRED_COLUMNS = {
     "customer_id",
@@ -228,22 +231,37 @@ def train_and_evaluate(
     grid.fit(X_train, y_train)
     champion_pipe: ImbPipeline = grid.best_estimator_
 
-    # Export inference-only sklearn Pipeline (excluding SMOTE) for lightweight serving
+    xgb_cv_scores = cross_val_score(champion_pipe, X_train, y_train, cv=cv, scoring="roc_auc", n_jobs=1)
+
+    # Fit post-hoc Isotonic Regression calibrator on an unresampled 15% calibration split
+    X_fit, X_cal, y_fit, y_cal = train_test_split(
+        X_train, y_train, test_size=0.15, stratify=y_train, random_state=RANDOM_STATE
+    )
+    champion_pipe.fit(X_fit, y_fit)
+    raw_cal_probs = champion_pipe.predict_proba(X_cal)[:, 1]
+    iso = IsotonicRegression(out_of_bounds="clip")
+    iso.fit(raw_cal_probs, y_cal)
+
+    calibrated_clf = IsotonicCalibratedClassifier(
+        base_estimator=champion_pipe.named_steps["classifier"],
+        calibrator=iso,
+    )
+
+    # Export inference-only sklearn Pipeline (excluding SMOTE) with Isotonic calibration
     inference_pipe = Pipeline(
         steps=[
             ("feature_engineer", champion_pipe.named_steps["feature_engineer"]),
             ("route_freq", champion_pipe.named_steps["route_freq"]),
             ("preprocessor", champion_pipe.named_steps["preprocessor"]),
-            ("classifier", champion_pipe.named_steps["classifier"]),
+            ("classifier", calibrated_clf),
         ]
     )
 
-    xgb_cv_scores = cross_val_score(champion_pipe, X_train, y_train, cv=cv, scoring="roc_auc", n_jobs=1)
-
-    y_prob = champion_pipe.predict_proba(X_test)[:, 1]
+    y_prob = inference_pipe.predict_proba(X_test)[:, 1]
     y_pred_default = (y_prob >= 0.50).astype(int)
     test_roc_auc = float(roc_auc_score(y_test, y_prob))
     test_pr_auc = float(average_precision_score(y_test, y_prob))
+    test_brier = float(brier_score_loss(y_test, y_prob))
     rel_improvement = ((test_roc_auc - lr_test_auc) / lr_test_auc) * 100.0
 
     fpr, tpr, roc_thresh = roc_curve(y_test, y_prob)
@@ -344,6 +362,8 @@ def train_and_evaluate(
             "cv_fold_scores": [round(float(s), 4) for s in xgb_cv_scores],
             "holdout_roc_auc": round(test_roc_auc, 4),
             "holdout_pr_auc": round(test_pr_auc, 4),
+            "holdout_brier_score": round(test_brier, 4),
+            "calibrated": True,
             "relative_improvement_pct": round(rel_improvement, 2),
             "default_threshold_metrics": {
                 "threshold": 0.50,

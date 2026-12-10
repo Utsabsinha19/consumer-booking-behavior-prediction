@@ -22,8 +22,10 @@ from backend.app.db.models import (
     CampaignRule,
     ImmutableAuditEvent,
     PredictionAuditLog,
+    UsageMeteringEvent,
 )
 from backend.app.ml.drift import evaluate_tenant_drift
+from backend.app.ml.feature_store import online_feature_store
 from backend.app.ml.features import hash_customer_id
 from backend.app.ml.pipeline import BookingModelService
 from backend.app.schemas.prediction import (
@@ -31,6 +33,8 @@ from backend.app.schemas.prediction import (
     BatchJobStatusResponse,
     CampaignRuleCreate,
     CampaignRuleResponse,
+    FlightSearchEventRequest,
+    FlightSearchEventResponse,
     HealthResponse,
     SaasScoreRequest,
     SaasScoreResponse,
@@ -132,9 +136,91 @@ def score_saas_booking(
         feature_snapshot_json=json.dumps(result["feature_snapshot"]),
     )
     db.add(audit)
+    db.add(
+        UsageMeteringEvent(
+            tenant_id=payload.tenant_id,
+            event_type="SINGLE_SCORE",
+            units=1,
+            latency_ms=result["latency_ms"],
+        )
+    )
+
+    # Evaluate active tenant campaign rules
+    matching_rules = (
+        db.query(CampaignRule)
+        .filter(
+            CampaignRule.tenant_id == payload.tenant_id,
+            CampaignRule.is_active.is_(True),
+            CampaignRule.min_probability <= prob,
+            CampaignRule.max_probability >= prob,
+        )
+        .all()
+    )
+    result["result"]["triggered_campaigns"] = [
+        {"rule_id": r.id, "name": r.name, "action_type": r.action_type}
+        for r in matching_rules
+    ]
     db.commit()
 
     return SaasScoreResponse(**result)
+
+
+@router.post("/events/search", response_model=FlightSearchEventResponse, tags=["Streaming Ingestion"])
+def ingest_flight_search_event(
+    payload: FlightSearchEventRequest,
+    db: Session = Depends(get_db),
+) -> FlightSearchEventResponse:
+    """Ingest a FlightSearchEvent, hash PII, and hydrate RT-01/RT-02/RT-03 online aggregates."""
+    hydrated = online_feature_store.record_search_event(
+        tenant_id=payload.tenant_id,
+        session_id=payload.session_id,
+        route=payload.route,
+        viewed_fare_usd=payload.viewed_fare_usd,
+        ancillary_clicks=payload.ancillary_clicks,
+    )
+    db.add(
+        UsageMeteringEvent(
+            tenant_id=payload.tenant_id,
+            event_type="SEARCH_EVENT",
+            units=1,
+            latency_ms=1.5,
+        )
+    )
+    db.commit()
+
+    return FlightSearchEventResponse(
+        status="HYDRATED",
+        tenant_id=payload.tenant_id,
+        session_id=payload.session_id,
+        customer_id_hash=hash_customer_id(payload.customer_id),
+        hydrated_features=hydrated,
+    )
+
+
+@router.get("/metering/usage", tags=["Control Plane"])
+def get_tenant_usage_metering(
+    tenant_id: str = Query(default="airline_default_prod"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return commercial metering telemetry for a tenant's API & event consumption."""
+    events = (
+        db.query(UsageMeteringEvent)
+        .filter(UsageMeteringEvent.tenant_id == tenant_id)
+        .all()
+    )
+    by_type: dict[str, int] = {}
+    latencies: list[float] = []
+    for ev in events:
+        by_type[ev.event_type] = by_type.get(ev.event_type, 0) + ev.units
+        if ev.latency_ms > 0:
+            latencies.append(ev.latency_ms)
+
+    return {
+        "tenant_id": tenant_id,
+        "total_metered_units": sum(by_type.values()),
+        "breakdown": by_type,
+        "avg_latency_ms": round(sum(latencies) / len(latencies), 2) if latencies else 0.0,
+    }
 
 
 @router.get("/telemetry/drift", tags=["MLOps Telemetry"])

@@ -64,6 +64,24 @@ class SaasSearchContext(BaseModel):
 class SaasClientOptions(BaseModel):
     include_shap_explanations: bool = True
     decision_threshold: float = Field(default=0.65, ge=0.05, le=0.95)
+    commercial_stance: Literal["HIGH_PRECISION", "BALANCED", "HIGH_RECALL"] | None = None
+
+
+class FlightSearchEventRequest(BaseModel):
+    tenant_id: str = Field(default="airline_default_prod", min_length=2, max_length=64)
+    session_id: str = Field(..., min_length=2, max_length=64)
+    customer_id: str = Field(..., min_length=1, max_length=128)
+    route: str = Field(..., min_length=3, max_length=12)
+    viewed_fare_usd: float | None = Field(default=None, gt=0)
+    ancillary_clicks: int = Field(default=0, ge=0, le=50)
+
+
+class FlightSearchEventResponse(BaseModel):
+    status: str
+    tenant_id: str
+    session_id: str
+    customer_id_hash: str
+    hydrated_features: dict
 
 
 class SaasScoreRequest(BaseModel):

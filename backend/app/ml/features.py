@@ -6,11 +6,13 @@ All transformers are leak-free and compatible with Scikit-learn Pipelines.
 from __future__ import annotations
 
 import hashlib
+import os
 from typing import Iterable
 
 import numpy as np
 import pandas as pd
-from sklearn.base import BaseEstimator, TransformerMixin
+from sklearn.base import BaseEstimator, ClassifierMixin, TransformerMixin
+from sklearn.isotonic import IsotonicRegression
 
 # Route tier lookup sets (IATA origin-destination pairs)
 DOMESTIC_ROUTES = {
@@ -92,8 +94,10 @@ ENGINEERED_CATEGORICAL_FEATURES = [
 
 
 def hash_customer_id(customer_id: str) -> str:
-    """Cryptographically hash customer_id using SHA-256 for PII minimization."""
-    return hashlib.sha256(str(customer_id).strip().encode("utf-8")).hexdigest()[:16]
+    """Cryptographically hash customer_id using salted SHA-256 for PII minimization."""
+    salt = os.getenv("PII_HASH_SALT", "aero_intent_v2_salt")
+    salted = f"{salt}:{str(customer_id).strip()}".encode("utf-8")
+    return hashlib.sha256(salted).hexdigest()[:16]
 
 
 def _classify_route_tier(route: str) -> str:
@@ -238,3 +242,23 @@ class RouteFrequencyEncoder(BaseEstimator, TransformerMixin):
         series = df[self.column].fillna("UNKNOWN").astype(str)
         df[self.output_column] = series.map(self.freq_map_).fillna(self.default_freq_).astype(float)
         return df.drop(columns=[self.column])
+
+
+class IsotonicCalibratedClassifier(BaseEstimator, ClassifierMixin):
+    """Wraps a fitted classifier with post-hoc Isotonic Regression calibration."""
+
+    def __init__(self, base_estimator: BaseEstimator, calibrator: IsotonicRegression) -> None:
+        self.base_estimator = base_estimator
+        self.calibrator = calibrator
+        self.classes_ = np.array([0, 1])
+
+    def fit(self, X: np.ndarray, y: Iterable | None = None) -> "IsotonicCalibratedClassifier":
+        return self
+
+    def predict_proba(self, X: np.ndarray) -> np.ndarray:
+        raw_probs = self.base_estimator.predict_proba(X)[:, 1]
+        cal_probs = np.clip(self.calibrator.predict(raw_probs), 0.0, 1.0)
+        return np.column_stack([1.0 - cal_probs, cal_probs])
+
+    def predict(self, X: np.ndarray) -> np.ndarray:
+        return (self.predict_proba(X)[:, 1] >= 0.50).astype(int)
