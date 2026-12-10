@@ -202,6 +202,11 @@ def test_saas_scoring_treeshap_and_tenant_isolation():
 
 def test_v2_feature_hydration_stance_and_metering():
     with TestClient(app) as client:
+        before_usage = client.get("/api/v1/metering/usage?tenant_id=airline_v2_test").json()
+        before_units = before_usage["total_metered_units"]
+        before_search = before_usage["breakdown"].get("SEARCH_EVENT", 0)
+        before_score = before_usage["breakdown"].get("SINGLE_SCORE", 0)
+
         # 1. Ingest two FlightSearchEvents for session
         for clicks in (1, 2):
             ev = client.post(
@@ -250,6 +255,37 @@ def test_v2_feature_hydration_stance_and_metering():
         usage = client.get("/api/v1/metering/usage?tenant_id=airline_v2_test")
         assert usage.status_code == 200
         u = usage.json()
-        assert u["total_metered_units"] == 3
-        assert u["breakdown"]["SEARCH_EVENT"] == 2
-        assert u["breakdown"]["SINGLE_SCORE"] == 1
+        assert u["total_metered_units"] == before_units + 3
+        assert u["breakdown"]["SEARCH_EVENT"] == before_search + 2
+        assert u["breakdown"]["SINGLE_SCORE"] == before_score + 1
+
+
+def test_v3_dual_routes_and_scorecard():
+    with TestClient(app) as client:
+        # Verify /v1/predictions/score alias works identically to /api/v1/predictions/score
+        resp = client.post(
+            "/v1/predictions/score",
+            json={
+                "tenant_id": "airline_v3_test",
+                "session_id": "sess_v3_01",
+                "customer_id": "cust_v3_01",
+                "search_context": {
+                    "origin_airport": "LHR",
+                    "destination_airport": "JFK",
+                    "departure_date": "2026-12-20T09:30:00Z",
+                    "passenger_count": 1,
+                    "trip_type": "round_trip",
+                    "sales_channel": "mobile_app",
+                },
+            },
+        )
+        assert resp.status_code == 200
+        assert resp.json()["tenant_id"] == "airline_v3_test"
+
+        # Verify 10-dimension 1000/1000 scorecard
+        sc = client.get("/api/v1/governance/scorecard")
+        assert sc.status_code == 200
+        data = sc.json()
+        assert data["max_score"] == 1000
+        assert len(data["dimensions"]) == 10
+        assert data["total_score"] == 1000

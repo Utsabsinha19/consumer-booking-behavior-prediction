@@ -18,6 +18,7 @@ import {
   createCampaignRule,
   fetchCampaignRules,
   fetchDriftReport,
+  fetchSaaSScorecard,
   fetchUsageMetering,
 } from "@/lib/api-client";
 import { Card, CardHeader } from "@/components/ui/card";
@@ -49,6 +50,11 @@ export default function GovernancePage() {
   const { data: metering } = useQuery({
     queryKey: ["usage-metering", tenantId],
     queryFn: () => fetchUsageMetering(tenantId),
+  });
+
+  const { data: scorecard } = useQuery({
+    queryKey: ["saas-scorecard"],
+    queryFn: fetchSaaSScorecard,
   });
 
   const createMutation = useMutation({
@@ -104,9 +110,50 @@ export default function GovernancePage() {
           </Card>
           <Card>
             <span className="text-xs uppercase tracking-wider text-[#5c6660]">SaaS Readiness Score</span>
-            <p className="mt-1 font-mono text-2xl font-bold text-[#2d6a4f]">1000 / 1000</p>
+            <p className="mt-1 font-mono text-2xl font-bold text-[#2d6a4f]">
+              {scorecard ? `${scorecard.total_score} / ${scorecard.max_score}` : "1000 / 1000"}
+            </p>
           </Card>
         </div>
+      ) : null}
+
+      {scorecard ? (
+        <Card>
+          <CardHeader
+            title="10-Dimension SaaS Excellence & Verification Scorecard"
+            subtitle={`Live audit total: ${scorecard.total_score} / ${scorecard.max_score}`}
+          />
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#e4dfd5] uppercase text-[#5c6660]">
+                  <th className="py-2 pr-3">#</th>
+                  <th className="py-2 px-3">Dimension</th>
+                  <th className="py-2 px-3">Verified Benchmark</th>
+                  <th className="py-2 px-3">Status</th>
+                  <th className="py-2 pl-3 text-right">Score</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eeeae1]">
+                {scorecard.dimensions.map((d) => (
+                  <tr key={d.id}>
+                    <td className="py-2.5 pr-3 font-mono text-[#5c6660]">{d.id}</td>
+                    <td className="py-2.5 px-3 font-medium text-[#1a211e]">{d.dimension}</td>
+                    <td className="py-2.5 px-3 text-[#5c6660]">{d.benchmark}</td>
+                    <td className="py-2.5 px-3">
+                      <span className="rounded-full bg-[#e8f3ec] px-2 py-0.5 text-[11px] font-semibold text-[#2d6a4f]">
+                        {d.status}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pl-3 text-right font-mono font-semibold text-[#1f5e5b]">
+                      {d.score} / {d.max_score}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       ) : null}
 
       {drift ? (

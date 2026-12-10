@@ -4,6 +4,7 @@ import type {
   CampaignRule,
   DriftReportResponse,
   ModelMetricsResponse,
+  SaaSScorecardResponse,
   SinglePredictionRequest,
   SinglePredictionResponse,
   UsageMeteringResponse,
@@ -130,4 +131,11 @@ export async function fetchUsageMetering(
     { cache: "no-store" }
   );
   return handleResponse<UsageMeteringResponse>(res);
+}
+
+export async function fetchSaaSScorecard(): Promise<SaaSScorecardResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/governance/scorecard`, {
+    cache: "no-store",
+  });
+  return handleResponse<SaaSScorecardResponse>(res);
 }

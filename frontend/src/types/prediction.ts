@@ -177,3 +177,18 @@ export interface UsageMeteringResponse {
   breakdown: Record<string, number>;
   avg_latency_ms: number;
 }
+
+export interface ScorecardDimension {
+  id: number;
+  dimension: string;
+  benchmark: string;
+  status: string;
+  score: number;
+  max_score: number;
+}
+
+export interface SaaSScorecardResponse {
+  total_score: number;
+  max_score: number;
+  dimensions: ScorecardDimension[];
+}
