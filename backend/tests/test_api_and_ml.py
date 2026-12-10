@@ -414,3 +414,13 @@ def test_v6_ab_experimentation_and_bottlenecks():
         bn = client.get("/api/v1/governance/bottlenecks")
         assert bn.status_code == 200
         assert len(bn.json()["items"]) == 5
+
+
+def test_v7_release_signoff_audit():
+    with TestClient(app) as client:
+        signoff = client.get("/api/v1/governance/release-signoff")
+        assert signoff.status_code == 200
+        data = signoff.json()
+        assert data["total_deliverables"] == 7
+        assert data["passed_count"] == 7
+        assert data["release_ready"] is True

@@ -157,6 +157,24 @@ export async function fetchAbExperimentSummary(tenantId = "airline_default_prod"
   return handleResponse(res);
 }
 
+export async function fetchReleaseSignoff(): Promise<{
+  release_ready: boolean;
+  passed_count: number;
+  total_deliverables: number;
+  deliverables: Array<{
+    id: number;
+    deliverable: string;
+    artifact: string;
+    criterion: string;
+    status: string;
+  }>;
+}> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/governance/release-signoff`, {
+    cache: "no-store",
+  });
+  return handleResponse(res);
+}
+
 export function getLiveRadarUrl(tenantId = "airline_default_prod"): string {
   return `${getApiBaseUrl()}/api/v1/telemetry/live-radar?tenant_id=${encodeURIComponent(tenantId)}&max_events=50`;
 }

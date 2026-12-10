@@ -19,6 +19,7 @@ import {
   fetchAbExperimentSummary,
   fetchCampaignRules,
   fetchDriftReport,
+  fetchReleaseSignoff,
   fetchResilienceMatrix,
   fetchSaaSScorecard,
   fetchTraceabilityMatrix,
@@ -74,6 +75,11 @@ export default function GovernancePage() {
   const { data: abSummary } = useQuery({
     queryKey: ["ab-experiment", tenantId],
     queryFn: () => fetchAbExperimentSummary(tenantId),
+  });
+
+  const { data: releaseSignoff } = useQuery({
+    queryKey: ["release-signoff"],
+    queryFn: fetchReleaseSignoff,
   });
 
   const createMutation = useMutation({
@@ -443,6 +449,48 @@ export default function GovernancePage() {
                 {(abSummary.control_mean_prob * 100).toFixed(1)}%
               </p>
             </div>
+          </div>
+        </Card>
+      ) : null}
+
+      {releaseSignoff ? (
+        <Card>
+          <CardHeader
+            title="Unified Release Sign-Off & Deliverable Audit Matrix"
+            subtitle={`Verified ${releaseSignoff.passed_count} / ${releaseSignoff.total_deliverables} production deliverables`}
+            action={
+              <span className="rounded-full bg-[#e8f3ec] px-3 py-1 text-xs font-semibold text-[#2d6a4f]">
+                {releaseSignoff.release_ready ? "RELEASE READY" : "ACTION REQUIRED"}
+              </span>
+            }
+          />
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#e4dfd5] uppercase text-[#5c6660]">
+                  <th className="py-2 pr-3">#</th>
+                  <th className="py-2 px-3">Deliverable</th>
+                  <th className="py-2 px-3">Artifact</th>
+                  <th className="py-2 px-3">Sign-Off Criterion</th>
+                  <th className="py-2 pl-3 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eeeae1]">
+                {releaseSignoff.deliverables.map((d) => (
+                  <tr key={d.id}>
+                    <td className="py-2 pr-3 font-mono text-[#5c6660]">{d.id}</td>
+                    <td className="py-2 px-3 font-medium text-[#1a211e]">{d.deliverable}</td>
+                    <td className="py-2 px-3 font-mono text-[#5c6660]">{d.artifact}</td>
+                    <td className="py-2 px-3 text-[#5c6660]">{d.criterion}</td>
+                    <td className="py-2 pl-3 text-right">
+                      <span className="rounded-full bg-[#e8f3ec] px-2 py-0.5 text-[11px] font-semibold text-[#2d6a4f]">
+                        {d.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </Card>
       ) : null}
