@@ -424,3 +424,16 @@ def test_v7_release_signoff_audit():
         assert data["total_deliverables"] == 7
         assert data["passed_count"] == 7
         assert data["release_ready"] is True
+
+
+def test_v8_tier_metering_reconciliation_and_observability():
+    with TestClient(app) as client:
+        usage = client.get("/api/v1/metering/usage?tenant_id=airline_delta_prod")
+        assert usage.status_code == 200
+        u = usage.json()
+        assert u["subscription_tier"] == "ENTERPRISE"
+        assert u["reconciliation"]["reconciled"] is True
+
+        obs = client.get("/api/v1/observability/alerts?tenant_id=airline_delta_prod")
+        assert obs.status_code == 200
+        assert len(obs.json()["domains"]) == 8

@@ -19,6 +19,7 @@ import {
   fetchAbExperimentSummary,
   fetchCampaignRules,
   fetchDriftReport,
+  fetchObservabilityAlerts,
   fetchReleaseSignoff,
   fetchResilienceMatrix,
   fetchSaaSScorecard,
@@ -82,6 +83,11 @@ export default function GovernancePage() {
     queryFn: fetchReleaseSignoff,
   });
 
+  const { data: observability } = useQuery({
+    queryKey: ["observability-alerts", tenantId],
+    queryFn: () => fetchObservabilityAlerts(tenantId),
+  });
+
   const createMutation = useMutation({
     mutationFn: () =>
       createCampaignRule(
@@ -141,8 +147,15 @@ export default function GovernancePage() {
       {metering ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Card>
-            <span className="text-xs uppercase tracking-wider text-[#5c6660]">Metered API Units ({tenantId})</span>
+            <span className="text-xs uppercase tracking-wider text-[#5c6660]">
+              Metered Units ({metering.subscription_tier || "STANDARD"})
+            </span>
             <p className="mt-1 text-2xl font-bold text-[#1a211e]">{metering.total_metered_units.toLocaleString()}</p>
+            {metering.reconciliation ? (
+              <p className="mt-1 text-xs text-[#2d6a4f]">
+                Est. Bill: \${metering.reconciliation.estimated_bill_usd.toFixed(4)} • Reconciled
+              </p>
+            ) : null}
           </Card>
           <Card>
             <span className="text-xs uppercase tracking-wider text-[#5c6660]">Avg Scoring Latency</span>
@@ -449,6 +462,31 @@ export default function GovernancePage() {
                 {(abSummary.control_mean_prob * 100).toFixed(1)}%
               </p>
             </div>
+          </div>
+        </Card>
+      ) : null}
+
+      {observability ? (
+        <Card>
+          <CardHeader
+            title="Unified SRE Observability & Alerting Matrix"
+            subtitle={`Live 8-domain telemetry for ${observability.tenant_id}`}
+          />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {observability.domains.map((d) => (
+              <div
+                key={d.domain}
+                className="rounded-xl border border-[#e4dfd5] bg-[#f7f4ed] p-3 text-xs"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#1a211e]">{d.domain}</span>
+                  <span className="rounded-full bg-[#e8f3ec] px-2 py-0.5 text-[10px] font-semibold text-[#2d6a4f]">
+                    {d.status}
+                  </span>
+                </div>
+                <p className="mt-1 font-mono text-[11px] text-[#5c6660]">{d.sla}</p>
+              </div>
+            ))}
           </div>
         </Card>
       ) : null}

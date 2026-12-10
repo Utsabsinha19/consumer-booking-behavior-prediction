@@ -175,6 +175,17 @@ export async function fetchReleaseSignoff(): Promise<{
   return handleResponse(res);
 }
 
+export async function fetchObservabilityAlerts(tenantId = "airline_default_prod"): Promise<{
+  tenant_id: string;
+  domains: Array<{ domain: string; sla: string; status: string }>;
+}> {
+  const res = await fetch(
+    `${getApiBaseUrl()}/api/v1/observability/alerts?tenant_id=${encodeURIComponent(tenantId)}`,
+    { cache: "no-store" }
+  );
+  return handleResponse(res);
+}
+
 export function getLiveRadarUrl(tenantId = "airline_default_prod"): string {
   return `${getApiBaseUrl()}/api/v1/telemetry/live-radar?tenant_id=${encodeURIComponent(tenantId)}&max_events=50`;
 }

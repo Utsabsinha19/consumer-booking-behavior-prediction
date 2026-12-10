@@ -173,9 +173,16 @@ export interface DriftWarningEvent {
 
 export interface UsageMeteringResponse {
   tenant_id: string;
+  subscription_tier?: string;
   total_metered_units: number;
   breakdown: Record<string, number>;
   avg_latency_ms: number;
+  reconciliation?: {
+    audit_prediction_rows: number;
+    metered_single_scores: number;
+    reconciled: boolean;
+    estimated_bill_usd: number;
+  };
 }
 
 export interface ScorecardDimension {
