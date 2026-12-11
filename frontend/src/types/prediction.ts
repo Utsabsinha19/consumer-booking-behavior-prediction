@@ -199,3 +199,44 @@ export interface SaaSScorecardResponse {
   max_score: number;
   dimensions: ScorecardDimension[];
 }
+
+export interface HealthStatusResponse {
+  status: string;
+  model_loaded: boolean;
+  model_version: string;
+  model_path_exists: boolean;
+  metrics_path_exists: boolean;
+  load_error: string | null;
+}
+
+export interface AuditLogItem {
+  id: number;
+  session_id: string;
+  customer_id_hash: string;
+  route: string;
+  prediction_label: number;
+  booking_probability: number;
+  conversion_tier: string;
+  model_version: string;
+  latency_ms: number;
+  created_at: string;
+}
+
+export interface TenantApiKeyItem {
+  id: number;
+  name: string;
+  key_prefix: string;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+  last_used_at: string | null;
+  secret_key?: string;
+}
+
+export interface WebhookTestResponse {
+  status: string;
+  target_url: string;
+  http_status_simulated: number;
+  signature_header: string;
+  payload: Record<string, unknown>;
+}

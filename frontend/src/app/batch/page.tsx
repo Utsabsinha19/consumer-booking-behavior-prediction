@@ -17,9 +17,23 @@ import {
   submitBatchCsv,
 } from "@/lib/api-client";
 import { Card, CardHeader } from "@/components/ui/card";
+import { useWorkspace } from "@/components/workspace-provider";
 import type { BatchJobStatusResponse } from "@/types/prediction";
 
+const SAMPLE_CSV_CONTENT = [
+  "customer_id,num_passengers,sales_channel,trip_type,purchase_lead,length_of_stay,flight_hour,flight_day,route,booking_origin,wants_extra_baggage,wants_preferred_seat,wants_in_flight_meals,flight_duration",
+  "pax_1001,2,Internet,RoundTrip,42,7,14,Fri,LHR-JFK,United Kingdom,1,1,1,8.2",
+  "pax_1002,1,Mobile,OneWay,5,2,9,Mon,KUL-SIN,Malaysia,0,0,0,1.1",
+  "pax_1003,3,Internet,RoundTrip,65,14,19,Sat,SYD-LAX,Australia,1,1,1,13.8",
+  "pax_1004,1,Internet,RoundTrip,18,4,11,Wed,SIN-NRT,Singapore,1,0,1,6.9",
+  "pax_1005,2,Mobile,OneWay,3,1,22,Sun,MEL-AKL,Australia,0,0,0,3.6",
+  "pax_1006,4,Internet,RoundTrip,90,10,16,Thu,DXB-LHR,United Arab Emirates,1,1,1,7.4",
+  "pax_1007,1,Internet,CircleTrip,31,12,8,Tue,JFK-DEN,United States,1,1,0,4.2",
+  "pax_1008,2,Mobile,RoundTrip,9,3,20,Fri,KUL-SYD,Malaysia,0,1,0,8.1",
+].join("\n");
+
 export default function BatchPage() {
+  const { tenantId } = useWorkspace();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
   const [jobStatus, setJobStatus] = useState<BatchJobStatusResponse | null>(null);
@@ -48,7 +62,7 @@ export default function BatchPage() {
     setErrorMsg(null);
     setJobStatus(null);
     try {
-      const ticket = await submitBatchCsv(selectedFile, 0.5);
+      const ticket = await submitBatchCsv(selectedFile, 0.5, tenantId);
       setJobId(ticket.job_id);
       const initial = await fetchBatchJobStatus(ticket.job_id);
       setJobStatus(initial);
@@ -59,15 +73,36 @@ export default function BatchPage() {
     }
   };
 
+  const handleDownloadSample = () => {
+    const blob = new Blob([SAMPLE_CSV_CONTENT], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "aerointent_sample_cohort.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight text-[#1a211e]">
-          Batch Scoring & Audience Segmentation Hub
-        </h2>
-        <p className="mt-1 text-sm text-[#5c6660]">
-          Upload tabular CSV cohorts (up to 50,000 rows) for asynchronous worker scoring and export.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-[#1a211e]">
+            Batch Scoring & Audience Segmentation Hub
+          </h2>
+          <p className="mt-1 text-sm text-[#5c6660]">
+            Upload tabular CSV cohorts (up to 50,000 rows) for asynchronous worker scoring and export.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleDownloadSample}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#dfd9ce] bg-[#fcfbf8] px-3.5 py-2 text-xs font-semibold text-[#1a211e] hover:bg-[#f7f4ed]"
+        >
+          <Download className="h-3.5 w-3.5 text-[#1f5e5b]" />
+          Download Sample Cohort CSV
+        </button>
       </div>
 
       <Card>

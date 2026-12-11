@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { NavBar } from "@/components/nav-bar";
+import { Footer } from "@/components/footer";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -19,10 +20,11 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`${inter.className} min-h-screen text-[#1a211e] antialiased`}>
+      <body className={`${inter.className} flex min-h-screen flex-col text-[#1a211e] antialiased`}>
         <Providers>
           <NavBar />
-          <main className="mx-auto max-w-7xl px-6 py-8">{children}</main>
+          <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-8">{children}</main>
+          <Footer />
         </Providers>
       </body>
     </html>

@@ -4,10 +4,11 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Pause, Play, Radio, Zap } from "lucide-react";
 import { getLiveRadarUrl } from "@/lib/api-client";
 import { Card, CardHeader } from "@/components/ui/card";
+import { useWorkspace } from "@/components/workspace-provider";
 import type { DriftWarningEvent, LiveRadarEvent } from "@/types/prediction";
 
 export default function LiveRadarPage() {
-  const [tenantId, setTenantId] = useState("airline_default_prod");
+  const { tenantId, setTenantId } = useWorkspace();
   const [streaming, setStreaming] = useState(true);
   const [events, setEvents] = useState<LiveRadarEvent[]>([]);
   const [driftWarning, setDriftWarning] = useState<DriftWarningEvent | null>(null);

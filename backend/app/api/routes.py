@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import hmac
 import json
 import random
+import secrets
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -13,6 +16,7 @@ from typing import Any
 import pandas as pd
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from backend.app.api.deps import get_db, get_model_service, get_tenant_id, require_roles
@@ -22,6 +26,7 @@ from backend.app.db.models import (
     CampaignRule,
     ImmutableAuditEvent,
     PredictionAuditLog,
+    TenantApiKey,
     UsageMeteringEvent,
 )
 from backend.app.ml.drift import evaluate_tenant_drift
@@ -777,3 +782,169 @@ def download_batch_results(job_id: str, db: Session = Depends(get_db)) -> FileRe
         media_type="text/csv",
         filename=f"scored_{job.filename}",
     )
+
+
+class ApiKeyCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=128)
+    role: str = Field(default="Integration Engineer", max_length=64)
+
+
+class WebhookTestRequest(BaseModel):
+    webhook_url: str = Field(..., min_length=8, max_length=512)
+    rule_name: str = Field(default="Test Campaign Rule", max_length=128)
+    action_type: str = Field(default="retargeting_email_15m", max_length=64)
+
+
+@router.get("/audit-logs", tags=["Governance & Audit"])
+def list_prediction_audit_logs(
+    tenant_id: str = Depends(get_tenant_id),
+    tier: str | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Return tenant-scoped prediction audit logs for compliance inspection and CSV export."""
+    query = db.query(PredictionAuditLog).filter(PredictionAuditLog.tenant_id == tenant_id)
+    if tier and tier != "ALL":
+        query = query.filter(PredictionAuditLog.conversion_tier == tier)
+
+    rows = query.order_by(PredictionAuditLog.id.desc()).limit(limit).all()
+    return {
+        "tenant_id": tenant_id,
+        "count": len(rows),
+        "items": [
+            {
+                "id": r.id,
+                "session_id": r.session_id,
+                "customer_id_hash": r.customer_id_hash,
+                "route": r.route,
+                "prediction_label": r.prediction_label,
+                "booking_probability": round(float(r.booking_probability), 4),
+                "conversion_tier": r.conversion_tier,
+                "model_version": r.model_version,
+                "latency_ms": round(float(r.latency_ms), 2),
+                "created_at": r.created_at.isoformat() if r.created_at else "",
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.get("/api-keys", tags=["Workspace & API Keys"])
+def list_api_keys(
+    tenant_id: str = Depends(get_tenant_id),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """List workspace API keys (masked prefixes only)."""
+    keys = (
+        db.query(TenantApiKey)
+        .filter(TenantApiKey.tenant_id == tenant_id)
+        .order_by(TenantApiKey.id.desc())
+        .all()
+    )
+    return {
+        "tenant_id": tenant_id,
+        "items": [
+            {
+                "id": k.id,
+                "name": k.name,
+                "key_prefix": k.key_prefix,
+                "role": k.role,
+                "is_active": k.is_active,
+                "created_at": k.created_at.isoformat() if k.created_at else "",
+                "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None,
+            }
+            for k in keys
+        ],
+    }
+
+
+@router.post("/api-keys", status_code=status.HTTP_201_CREATED, tags=["Workspace & API Keys"])
+def create_api_key(
+    payload: ApiKeyCreateRequest,
+    tenant_id: str = Depends(get_tenant_id),
+    _role: str = Depends(require_roles("Administrator", "Integration Engineer")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Create a new workspace-scoped API key and return the plaintext secret once."""
+    raw_secret = f"aero_live_{secrets.token_urlsafe(24)}"
+    key_prefix = raw_secret[:18] + "..."
+    key_hash = hashlib.sha256(raw_secret.encode("utf-8")).hexdigest()
+
+    record = TenantApiKey(
+        tenant_id=tenant_id,
+        name=payload.name.strip(),
+        key_prefix=key_prefix,
+        key_hash=key_hash,
+        role=payload.role,
+        is_active=True,
+    )
+    db.add(record)
+    db.commit()
+    db.refresh(record)
+
+    return {
+        "id": record.id,
+        "tenant_id": record.tenant_id,
+        "name": record.name,
+        "key_prefix": record.key_prefix,
+        "secret_key": raw_secret,
+        "role": record.role,
+        "is_active": record.is_active,
+        "created_at": record.created_at.isoformat() if record.created_at else "",
+    }
+
+
+@router.delete("/api-keys/{key_id}", tags=["Workspace & API Keys"])
+def revoke_api_key(
+    key_id: int,
+    tenant_id: str = Depends(get_tenant_id),
+    _role: str = Depends(require_roles("Administrator", "Integration Engineer")),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Revoke an existing workspace API key."""
+    record = (
+        db.query(TenantApiKey)
+        .filter(TenantApiKey.id == key_id, TenantApiKey.tenant_id == tenant_id)
+        .first()
+    )
+    if record is None:
+        raise HTTPException(status_code=404, detail="API key not found for this tenant.")
+    record.is_active = False
+    db.commit()
+    return {"id": record.id, "is_active": False, "status": "revoked"}
+
+
+@router.post("/campaigns/webhook-test", tags=["Campaigns"])
+def test_campaign_webhook(
+    payload: WebhookTestRequest,
+    tenant_id: str = Depends(get_tenant_id),
+    _role: str = Depends(require_roles("Administrator", "Marketing Operator", "Revenue Manager")),
+) -> dict[str, Any]:
+    """Generate and sign a live test webhook event payload for CRM integration verification."""
+    event_body = {
+        "event": "booking_intent.campaign_triggered",
+        "tenant_id": tenant_id,
+        "rule_name": payload.rule_name,
+        "action_type": payload.action_type,
+        "sample_session": {
+            "session_id": f"sess_{uuid.uuid4().hex[:8]}",
+            "route": "LHR-JFK",
+            "booking_probability": 0.742,
+            "conversion_tier": "High Intent",
+        },
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+    }
+    serialized = json.dumps(event_body, sort_keys=True)
+    signature = hmac.new(
+        f"aero_whsec_{tenant_id}".encode("utf-8"),
+        serialized.encode("utf-8"),
+        hashlib.sha256,
+    ).hexdigest()
+
+    return {
+        "status": "signed_dry_run_ok",
+        "target_url": payload.webhook_url,
+        "http_status_simulated": 200,
+        "signature_header": f"t={int(datetime.now(timezone.utc).timestamp())},v1={signature[:24]}",
+        "payload": event_body,
+    }

@@ -1,13 +1,17 @@
 import type {
+  AuditLogItem,
   BatchJobResponse,
   BatchJobStatusResponse,
   CampaignRule,
   DriftReportResponse,
+  HealthStatusResponse,
   ModelMetricsResponse,
   SaaSScorecardResponse,
   SinglePredictionRequest,
   SinglePredictionResponse,
+  TenantApiKeyItem,
   UsageMeteringResponse,
+  WebhookTestResponse,
 } from "@/types/prediction";
 
 function getApiBaseUrl(): string {
@@ -51,7 +55,8 @@ export async function predictSingleBooking(
 
 export async function submitBatchCsv(
   file: File,
-  threshold = 0.5
+  threshold = 0.5,
+  tenantId = "airline_default_prod"
 ): Promise<BatchJobResponse> {
   const formData = new FormData();
   formData.append("file", file);
@@ -59,6 +64,7 @@ export async function submitBatchCsv(
 
   const res = await fetch(`${getApiBaseUrl()}/api/v1/batch-predict`, {
     method: "POST",
+    headers: { "X-Tenant-ID": tenantId },
     body: formData,
   });
   return handleResponse<BatchJobResponse>(res);
@@ -205,4 +211,84 @@ export async function fetchSaaSScorecard(): Promise<SaaSScorecardResponse> {
     cache: "no-store",
   });
   return handleResponse<SaaSScorecardResponse>(res);
+}
+
+export async function fetchHealthStatus(): Promise<HealthStatusResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/health`, {
+    cache: "no-store",
+  });
+  return handleResponse<HealthStatusResponse>(res);
+}
+
+export async function fetchAuditLogs(
+  tenantId = "airline_default_prod",
+  tier = "ALL",
+  limit = 40
+): Promise<{ tenant_id: string; count: number; items: AuditLogItem[] }> {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (tier && tier !== "ALL") params.set("tier", tier);
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/audit-logs?${params.toString()}`, {
+    headers: { "X-Tenant-ID": tenantId },
+    cache: "no-store",
+  });
+  return handleResponse(res);
+}
+
+export async function fetchApiKeys(
+  tenantId = "airline_default_prod"
+): Promise<{ tenant_id: string; items: TenantApiKeyItem[] }> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/api-keys`, {
+    headers: { "X-Tenant-ID": tenantId },
+    cache: "no-store",
+  });
+  return handleResponse(res);
+}
+
+export async function createApiKey(
+  payload: { name: string; role: string },
+  tenantId = "airline_default_prod",
+  role = "Administrator"
+): Promise<TenantApiKeyItem> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/api-keys`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Tenant-ID": tenantId,
+      "X-Role": role,
+    },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res);
+}
+
+export async function revokeApiKey(
+  keyId: number,
+  tenantId = "airline_default_prod",
+  role = "Administrator"
+): Promise<{ id: number; is_active: boolean; status: string }> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/api-keys/${keyId}`, {
+    method: "DELETE",
+    headers: {
+      "X-Tenant-ID": tenantId,
+      "X-Role": role,
+    },
+  });
+  return handleResponse(res);
+}
+
+export async function testCampaignWebhook(
+  payload: { webhook_url: string; rule_name: string; action_type: string },
+  tenantId = "airline_default_prod",
+  role = "Administrator"
+): Promise<WebhookTestResponse> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/campaigns/webhook-test`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Tenant-ID": tenantId,
+      "X-Role": role,
+    },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res);
 }
