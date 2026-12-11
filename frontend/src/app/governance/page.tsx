@@ -37,6 +37,7 @@ const INPUT_CLASS =
 export default function GovernancePage() {
   const { tenantId, setTenantId, role, setRole } = useWorkspace();
   const [auditTier, setAuditTier] = useState("ALL");
+  const [auditRoute, setAuditRoute] = useState("");
   const [ruleName, setRuleName] = useState("Long-Haul Retargeting Offer");
   const [minProb, setMinProb] = useState(0.42);
   const [maxProb, setMaxProb] = useState(0.78);
@@ -92,8 +93,8 @@ export default function GovernancePage() {
   });
 
   const { data: auditData } = useQuery({
-    queryKey: ["audit-logs", tenantId, auditTier],
-    queryFn: () => fetchAuditLogs(tenantId, auditTier, 30),
+    queryKey: ["audit-logs", tenantId, auditTier, auditRoute],
+    queryFn: () => fetchAuditLogs(tenantId, auditTier, auditRoute, 30),
   });
 
   const webhookTestMutation = useMutation({
@@ -639,6 +640,13 @@ export default function GovernancePage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="text"
+              value={auditRoute}
+              onChange={(e) => setAuditRoute(e.target.value)}
+              placeholder="Filter route (e.g. LHR-JFK)"
+              className="rounded-lg border border-[#dfd9ce] bg-[#f7f4ed] px-3 py-1.5 text-xs text-[#1a211e] focus:border-[#1f5e5b] focus:outline-none"
+            />
             <select
               value={auditTier}
               onChange={(e) => setAuditTier(e.target.value)}

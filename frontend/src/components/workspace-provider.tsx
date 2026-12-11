@@ -1,7 +1,9 @@
 "use client";
 
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { Building2, Check, KeyRound, LogIn, LogOut, ShieldCheck, X } from "lucide-react";
+import { loginWorkspace } from "@/lib/api-client";
 
 export const TENANT_OPTIONS = [
   { id: "airline_default_prod", label: "AeroGlobal Flagship (Prod)" },
@@ -98,9 +100,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     persist({ tenantId, role: nextRole, userName, userEmail, isAuthenticated });
   };
 
-  const signIn = (name: string, email: string, nextRole: WorkspaceRole, nextTenant: string) => {
+  const signIn = async (name: string, email: string, nextRole: WorkspaceRole, nextTenant: string) => {
     const cleanName = name.trim() || "Enterprise User";
     const cleanEmail = email.trim() || "user@airline.com";
+    try {
+      const auth = await loginWorkspace({
+        name: cleanName,
+        email: cleanEmail,
+        role: nextRole,
+        tenant_id: nextTenant,
+      });
+      localStorage.setItem("aerointent_access_token", auth.access_token);
+    } catch {
+      // Allow offline/cold-start workspace switching even if backend is waking
+    }
     setUserName(cleanName);
     setUserEmail(cleanEmail);
     setRoleState(nextRole);
@@ -117,6 +130,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = () => {
+    try {
+      localStorage.removeItem("aerointent_access_token");
+    } catch {
+      // Ignore
+    }
     setIsAuthenticated(false);
     setAuthModalOpen(true);
     persist({ tenantId, role, userName, userEmail, isAuthenticated: false });
@@ -251,7 +269,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
                     Sign Out
                   </button>
                 ) : (
-                  <span className="text-[11px] text-[#858e88]">Demo enterprise SSO enabled</span>
+                  <Link
+                    href="/login"
+                    onClick={() => setAuthModalOpen(false)}
+                    className="text-[11px] font-medium text-[#1f5e5b] underline"
+                  >
+                    Open Full Sign-In Page
+                  </Link>
                 )}
 
                 <button

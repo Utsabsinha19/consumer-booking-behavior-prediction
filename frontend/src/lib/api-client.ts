@@ -14,6 +14,17 @@ import type {
   WebhookTestResponse,
 } from "@/types/prediction";
 
+function getAuthHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  const headers: Record<string, string> = { ...extra };
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem("aerointent_access_token");
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+  }
+  return headers;
+}
+
 function getApiBaseUrl(): string {
   if (typeof window === "undefined") {
     // Server-side (SSR / Server Actions): use Vercel service binding if present
@@ -220,15 +231,36 @@ export async function fetchHealthStatus(): Promise<HealthStatusResponse> {
   return handleResponse<HealthStatusResponse>(res);
 }
 
+export async function loginWorkspace(payload: {
+  name: string;
+  email: string;
+  role: string;
+  tenant_id: string;
+}): Promise<{
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: { name: string; email: string; role: string; tenant_id: string };
+}> {
+  const res = await fetch(`${getApiBaseUrl()}/api/v1/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleResponse(res);
+}
+
 export async function fetchAuditLogs(
   tenantId = "airline_default_prod",
   tier = "ALL",
+  route = "",
   limit = 40
 ): Promise<{ tenant_id: string; count: number; items: AuditLogItem[] }> {
   const params = new URLSearchParams({ limit: String(limit) });
   if (tier && tier !== "ALL") params.set("tier", tier);
+  if (route && route.trim()) params.set("route", route.trim());
   const res = await fetch(`${getApiBaseUrl()}/api/v1/audit-logs?${params.toString()}`, {
-    headers: { "X-Tenant-ID": tenantId },
+    headers: getAuthHeaders({ "X-Tenant-ID": tenantId }),
     cache: "no-store",
   });
   return handleResponse(res);
@@ -251,11 +283,11 @@ export async function createApiKey(
 ): Promise<TenantApiKeyItem> {
   const res = await fetch(`${getApiBaseUrl()}/api/v1/api-keys`, {
     method: "POST",
-    headers: {
+    headers: getAuthHeaders({
       "Content-Type": "application/json",
       "X-Tenant-ID": tenantId,
       "X-Role": role,
-    },
+    }),
     body: JSON.stringify(payload),
   });
   return handleResponse(res);
@@ -268,10 +300,10 @@ export async function revokeApiKey(
 ): Promise<{ id: number; is_active: boolean; status: string }> {
   const res = await fetch(`${getApiBaseUrl()}/api/v1/api-keys/${keyId}`, {
     method: "DELETE",
-    headers: {
+    headers: getAuthHeaders({
       "X-Tenant-ID": tenantId,
       "X-Role": role,
-    },
+    }),
   });
   return handleResponse(res);
 }
@@ -283,11 +315,11 @@ export async function testCampaignWebhook(
 ): Promise<WebhookTestResponse> {
   const res = await fetch(`${getApiBaseUrl()}/api/v1/campaigns/webhook-test`, {
     method: "POST",
-    headers: {
+    headers: getAuthHeaders({
       "Content-Type": "application/json",
       "X-Tenant-ID": tenantId,
       "X-Role": role,
-    },
+    }),
     body: JSON.stringify(payload),
   });
   return handleResponse(res);

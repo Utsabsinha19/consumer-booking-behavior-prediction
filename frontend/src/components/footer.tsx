@@ -68,10 +68,13 @@ export function Footer() {
             <Activity className="h-3.5 w-3.5" />
             Health JSON
           </a>
-          <span className="inline-flex items-center gap-1 text-[#858e88]">
+          <Link
+            href="/docs"
+            className="inline-flex items-center gap-1 hover:text-[#1f5e5b]"
+          >
             <BookOpen className="h-3.5 w-3.5" />
-            AeroIntent SaaS v1.0
-          </span>
+            Architecture &amp; Docs
+          </Link>
         </div>
       </div>
     </footer>

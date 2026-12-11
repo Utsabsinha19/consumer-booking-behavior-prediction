@@ -14,12 +14,20 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
-from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, Header, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from backend.app.api.deps import get_db, get_model_service, get_tenant_id, require_roles
+from backend.app.api.deps import (
+    create_access_token,
+    decode_access_token,
+    get_current_role,
+    get_db,
+    get_model_service,
+    get_tenant_id,
+    require_roles,
+)
 from backend.app.core.config import settings
 from backend.app.db.models import (
     BatchScoringJob,
@@ -784,6 +792,62 @@ def download_batch_results(job_id: str, db: Session = Depends(get_db)) -> FileRe
     )
 
 
+class AuthLoginRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=128)
+    email: str = Field(..., min_length=3, max_length=160)
+    role: str = Field(default="Administrator", max_length=64)
+    tenant_id: str = Field(default="airline_default_prod", max_length=64)
+
+
+@router.post("/auth/login", tags=["Authentication"])
+def login_workspace(payload: AuthLoginRequest) -> dict[str, Any]:
+    """Issue a signed HS256 JWT session token for the selected airline tenant and RBAC role."""
+    token = create_access_token(
+        email=payload.email.strip(),
+        name=payload.name.strip(),
+        role=payload.role.strip(),
+        tenant_id=payload.tenant_id.strip(),
+    )
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "expires_in": 86400,
+        "user": {
+            "name": payload.name.strip(),
+            "email": payload.email.strip(),
+            "role": payload.role.strip(),
+            "tenant_id": payload.tenant_id.strip(),
+        },
+    }
+
+
+@router.get("/auth/me", tags=["Authentication"])
+def auth_me(
+    authorization: str | None = Header(default=None, alias="Authorization"),
+    tenant_id: str = Depends(get_tenant_id),
+    role: str = Depends(get_current_role),
+) -> dict[str, Any]:
+    """Inspect the active session claims from Bearer JWT or workspace headers."""
+    if authorization and authorization.lower().startswith("bearer "):
+        claims = decode_access_token(authorization[7:].strip())
+        return {
+            "authenticated": True,
+            "auth_mode": "jwt",
+            "email": claims.get("sub"),
+            "name": claims.get("name"),
+            "role": claims.get("role"),
+            "tenant_id": claims.get("tenant_id"),
+        }
+    return {
+        "authenticated": True,
+        "auth_mode": "header",
+        "email": "ops@aeroglobal.io",
+        "name": "Workspace Operator",
+        "role": role,
+        "tenant_id": tenant_id,
+    }
+
+
 class ApiKeyCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=128)
     role: str = Field(default="Integration Engineer", max_length=64)
@@ -799,6 +863,7 @@ class WebhookTestRequest(BaseModel):
 def list_prediction_audit_logs(
     tenant_id: str = Depends(get_tenant_id),
     tier: str | None = Query(default=None),
+    route: str | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
@@ -806,6 +871,8 @@ def list_prediction_audit_logs(
     query = db.query(PredictionAuditLog).filter(PredictionAuditLog.tenant_id == tenant_id)
     if tier and tier != "ALL":
         query = query.filter(PredictionAuditLog.conversion_tier == tier)
+    if route and route.strip():
+        query = query.filter(PredictionAuditLog.route.ilike(f"%{route.strip().upper()}%"))
 
     rows = query.order_by(PredictionAuditLog.id.desc()).limit(limit).all()
     return {

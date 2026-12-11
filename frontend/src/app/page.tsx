@@ -10,6 +10,7 @@ import {
   Download,
   KeyRound,
   Layers,
+  Printer,
   Radio,
   RefreshCw,
   TrendingUp,
@@ -146,14 +147,24 @@ export default function OverviewPage() {
                     trained with fold-isolated SMOTE and Stratified 5-Fold GridSearchCV.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleExportSummary}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[#dfd9ce] bg-[#fcfbf8] px-3.5 py-2 text-xs font-semibold text-[#1a211e] hover:bg-[#f7f4ed]"
-                >
-                  <Download className="h-3.5 w-3.5 text-[#1f5e5b]" />
-                  Export Model Report
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportSummary}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#dfd9ce] bg-[#fcfbf8] px-3.5 py-2 text-xs font-semibold text-[#1a211e] hover:bg-[#f7f4ed]"
+                  >
+                    <Download className="h-3.5 w-3.5 text-[#1f5e5b]" />
+                    Export JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#1f5e5b] px-3.5 py-2 text-xs font-semibold text-[#fcfbf8] hover:bg-[#184b48]"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Print / Save PDF
+                  </button>
+                </div>
               </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -1,48 +1,39 @@
-# Consumer Booking Behavior Prediction System
+# AeroIntent Intelligence — Consumer Booking Behavior Prediction SaaS
 
-Enterprise machine learning and commercial decision intelligence platform engineered to predict airline flight booking completion in real time and at batch scale.
+Enterprise multi-tenant airline booking conversion prediction, TreeSHAP explainability, real-time SSE intent radar, batch cohort scoring, and commercial campaign governance.
 
-## Architecture Overview
+## Architecture
+- **Frontend (`frontend/`)**: Next.js 14 (App Router), Tailwind CSS, Three.js interactive 3D route globe, Recharts, TanStack Query, and global multi-tenant JWT workspace state.
+- **Backend (`backend/`)**: FastAPI, scikit-learn / Gradient Boosted Classifier, TreeSHAP attribution, SQLAlchemy 2.0, HS256 JWT authentication, SHA-256 scoped API keys, and PostgreSQL Row-Level Security (`backend/app/db/rls_migration.sql`).
+- **Deployment (`vercel.json`)**: Multi-service Vercel deployment routing `/api/(.*)` to `backend` and `/(.*)` to `frontend`.
 
-- **ML Core (`backend/app/ml/`)**: End-to-end Scikit-learn & `imbalanced-learn` pipeline over 50,000 booking records, featuring 15+ domain-engineered behavioral features, fold-isolated SMOTE class balancing (`4:1` ratio), and Stratified 5-Fold `GridSearchCV` optimization with XGBoost.
-- **Backend API (`backend/app/`)**: FastAPI + Pydantic v2 + SQLAlchemy 2.0 + Celery/Redis asynchronous batch scoring (`POST /api/v1/predict`, `POST /api/v1/batch-predict`, `GET /api/v1/model/metrics`).
-- **Frontend Console (`frontend/`)**: Next.js 14 (App Router), TypeScript, Tailwind CSS, Recharts, TanStack Query v5, React Hook Form + Zod.
-- **Jupyter Analytical Suite (`notebooks/`)**: Five executed notebooks covering EDA, preprocessing, feature engineering, model training, and SHAP/ROC-AUC evaluation.
+## Key SaaS Capabilities
+- **Authentication & RBAC (`/login`)**: Signed HS256 JWT sessions (`POST /api/v1/auth/login`), 6-role RBAC enforcement, and global airline workspace switcher.
+- **3D Overview & Executive Report (`/`)**: Interactive 3D aviation intent globe, Quick-Start onboarding bar, ROC/PR curves, JSON export, and print-ready PDF summary.
+- **Scenario Simulator (`/simulator`)**: Real-time single-session scoring with gauge and SHAP driver breakdown.
+- **Live Radar (`/radar`)**: Server-Sent Events (SSE) real-time conversion waterfall and drift anomaly warnings.
+- **Batch Scoring (`/batch`)**: One-click sample cohort CSV download, async scoring up to 50,000 rows, and scored CSV export.
+- **Governance & Audit (`/governance`)**: PSI/KS drift monitoring, campaign rule deployment, HMAC-signed webhook dry-run tester, and searchable Prediction Audit Log Explorer with CSV export.
+- **Workspace Settings & API Keys (`/settings`)**: Monthly quota progress bar, `aero_live_...` API key generation/revocation, and `cURL`/`Python`/`TypeScript` SDK snippets.
+- **Architecture & Client Handoff (`/docs`)**: Live API contract and deployment checklist.
 
-## Quickstart (Local Development)
+## Production Environment Variables (Vercel)
+For permanent multi-tenant persistence across serverless cold starts:
+1. `DATABASE_URL`: Managed PostgreSQL connection string (e.g., Neon or Supabase).
+2. `JWT_SECRET`: Strong random secret for signing HS256 workspace session tokens.
+3. Run `backend/app/db/rls_migration.sql` on your PostgreSQL database to enable Row-Level Security across all tenant tables.
 
-### 1. Train & Verify ML Pipeline
+## Local Development
 ```bash
-pip install -r backend/requirements.txt
-python -m backend.app.ml.train_pipeline
+# Backend
+python -m uvicorn backend.app.main:app --reload --port 8001
+
+# Frontend
+cd frontend && npm install && npm run dev
 ```
 
-### 2. Run FastAPI Backend
+## Verification
 ```bash
-uvicorn backend.app.main:app --reload --port 8000
+python -m pytest backend/tests/test_api_and_ml.py -q
+cd frontend && npm run build
 ```
-OpenAPI docs: `http://localhost:8000/docs`
-
-### 3. Run Next.js Frontend
-```bash
-cd frontend
-npm install
-npm run dev
-```
-Dashboard: `http://localhost:3000`
-
-### 4. Run Automated Tests
-```bash
-pytest backend/tests -v
-```
-
-## Containerized Deployment (Docker Compose)
-
-```bash
-docker compose up --build
-```
-Services exposed:
-- Frontend Dashboard: `http://localhost:3000`
-- FastAPI Backend: `http://localhost:8000`
-- PostgreSQL 16: `localhost:5432`
-- Redis 7: `localhost:6379`

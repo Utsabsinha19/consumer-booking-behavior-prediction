@@ -11,6 +11,12 @@ export const metadata: Metadata = {
   title: "AeroIntent | Consumer Booking Behavior Prediction",
   description:
     "Enterprise airline booking conversion prediction & commercial decision intelligence.",
+  openGraph: {
+    title: "AeroIntent Intelligence — Airline Booking Conversion SaaS",
+    description:
+      "Real-time ML booking intent scoring, TreeSHAP explainability, SSE radar, and multi-tenant governance.",
+    type: "website",
+  },
 };
 
 export default function RootLayout({

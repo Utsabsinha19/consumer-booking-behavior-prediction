@@ -34,3 +34,18 @@ body {
 input[type="range"] {
   accent-color: #1f5e5b;
 }
+
+@media print {
+  header,
+  footer,
+  button,
+  a[href="/simulator"],
+  a[href="/radar"] {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+}
